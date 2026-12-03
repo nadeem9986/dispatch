@@ -5,7 +5,7 @@ header{position:sticky;top:0;background:#111;color:#fff;padding:14px 16px}h1{mar
 .c{background:#fff;margin:12px;padding:14px;border-radius:12px}
 .c.delivered{opacity:.6}.c.unreachable{opacity:.75}
 .b{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;margin-bottom:6px;background:#fde68a}.delivered .b{background:#bbf7d0}.unreachable .b{background:#fecaca}
-.n{font-weight:700;font-size:19px}.a{margin:4px 0}.nt{background:#fef3c7;padding:6px 8px;border-radius:6px;margin:6px 0;font-size:15px}
+.sq{display:inline-block;background:#111;color:#fff;border-radius:99px;min-width:28px;height:28px;line-height:28px;text-align:center;font-weight:700;font-size:15px;margin-right:8px;vertical-align:middle}.n{font-weight:700;font-size:19px}.a{margin:4px 0}.nt{background:#fef3c7;padding:6px 8px;border-radius:6px;margin:6px 0;font-size:15px}
 .r{display:flex;gap:8px;margin-top:10px}.r>*{flex:1;text-align:center;padding:13px 4px;border-radius:10px;border:0;font:600 16px system-ui;text-decoration:none;color:#fff}
 .call{background:#2563eb}.nav{background:#0d9488}.ok{background:#16a34a}.no{background:#dc2626}.undo{background:#6b7280}
 .tag{font-size:13px;font-weight:700;text-transform:uppercase}
@@ -20,7 +20,7 @@ function load(){fetch('/api/d/'+T).then(function(r){if(r.status==410)return loca
 if(!d)return;h.textContent='Hi '+d.driver;var n=d.deliveries.filter(function(x){return x.status=='pending'}).length;
 sub.textContent=n+' to do, '+(d.deliveries.length-n)+' done';
 L.innerHTML=d.deliveries.length?d.deliveries.map(function(x){var p=x.status=='pending';
-return '<div class="c '+x.status+'"><span class=b>'+(p?'To do':x.status=='delivered'?'Delivered':'No answer')+'</span><div class=n>'+e(x.customer)+'</div><div class=a>'+e(shown(x.address))+'</div>'+
+return '<div class="c '+x.status+'">'+(x.seq?'<span class=sq>'+x.seq+'</span>':'')+'<span class=b>'+(p?'To do':x.status=='delivered'?'Delivered':'No answer')+'</span><div class=n>'+e(x.customer)+'</div><div class=a>'+e(shown(x.address))+'</div>'+
 (x.notes?'<div class=nt>'+e(x.notes)+'</div>':'')+
 (p?'<div class=r>'+(x.phone?'<a class=call href="tel:'+e(x.phone)+'">Call</a>':'')+
 '<a class=nav target=_blank rel=noopener href="'+e(nav(x.address))+'">Navigate</a></div>'+
