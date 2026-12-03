@@ -3,13 +3,13 @@
 Tiny delivery manager for a small fleet (7-8 drivers). One Node file, zero dependencies, no build step. Each page is 3 to 6 KB with no frameworks, so it loads fast on slow phone networks.
 
 ## How it works
-1. Admin adds drivers and today's deliveries (customer, phone, address, notes).
+1. Admin adds drivers and deliveries (customer, phone, address, notes).
 2. Admin ticks deliveries, picks a driver, taps Assign. That gives a link like `/d/<48-char random code>`.
 3. Admin shares it (Copy or WhatsApp button). The driver opens it with no login and sees their name and list.
 4. Per delivery: Call, Navigate (Google Maps), Delivered, Couldn't reach (Undo is available).
 5. Admin sees per-driver total, done, pending and couldn't-reach counts, and can add or remove drivers.
 
-Driver links expire at the end of the day (timezone `TZ_NAME`) and stop working at once if the driver is removed. The admin page is protected by `ADMIN_KEY`.
+Each driver has one permanent link, created once and reused on every assign. It stops working only if the driver is removed or the admin taps "New link". Deliveries are permanent too: they stay assigned until the admin changes them, nothing is removed by date. Deleted deliveries sit in "Recently deleted" for 7 days. The admin page is protected by `ADMIN_KEY`.
 
 ## Run
 ```
@@ -22,7 +22,7 @@ Open http://localhost:3000/. Needs Node 18+. No packages to install.
 | `ADMIN_KEY` | Admin passcode. Always set it. Without it the admin page is open. | none |
 | `DATABASE_URL` | Neon (or any Neon-compatible) Postgres connection string. When set, all data is stored there and survives restarts. | unset: JSON file |
 | `PORT` | Port | 3000 |
-| `TZ_NAME` | Timezone for "end of day" | Asia/Kolkata |
+| `TZ_NAME` | Timezone for dates shown in the app | Asia/Kolkata |
 | `DATA_FILE` | JSON file path, used only when `DATABASE_URL` is unset | ./data.json |
 
 Use HTTPS in production (the admin cookie is `Secure`).
