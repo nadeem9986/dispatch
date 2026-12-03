@@ -1,0 +1,13 @@
+name: keep-warm
+# Pings the app every 10 minutes from 6:30 AM to 11:30 PM IST so Render's free tier
+# does not fall asleep while drivers are working. Stops itself at night to stay
+# within Render's free monthly hours.
+on:
+  schedule:
+    - cron: '*/10 1-18 * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS -m 90 -o /dev/null -w '%{http_code} %{time_total}s\n' https://dispatch-36p5.onrender.com/healthz || true
