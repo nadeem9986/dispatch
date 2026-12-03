@@ -10,6 +10,7 @@ button{padding:11px 14px;border:0;border-radius:8px;background:#111;color:#fff;f
 button.o{width:34px;height:34px;flex:none;padding:0;border-radius:99px;background:#fff;border:2px solid #9ca3af;color:#fff;font:700 16px system-ui}button.o.on{background:#111;border-color:#111}
 .dw{border-top:1px solid #eee}.dw:first-child{border-top:0}.dw>.d{border-top:0}.dl{padding:0 0 8px 0}.dl button{padding:8px 9px;font-size:13px}.sq{display:inline-block;background:#111;color:#fff;border-radius:99px;min-width:26px;height:26px;line-height:26px;text-align:center;font-weight:700;font-size:14px;flex:none}
 .m{overflow-wrap:anywhere}.dx{font-size:12px;color:#9ca3af;text-decoration:underline;cursor:pointer;padding:6px 0}
+button,a,.f{touch-action:manipulation;-webkit-tap-highlight-color:transparent}button:active{opacity:.6;transform:scale(.97)}button[disabled]{opacity:.5}
 </style></head><body><h1>Dispatch <span id=dt style="font-weight:400;font-size:14px;opacity:.7"></span></h1>
 <h2>Drivers</h2><div class=b><div id=dr></div><div style="display:flex;gap:8px"><input id=dn placeholder="New driver name"><button onclick="addD()">Add</button></div></div>
 <h2>Add delivery</h2><div class=b><input id=cu placeholder="Customer name"><input id=ph type=tel placeholder="Customer phone"><input id=ad placeholder="Address, Maps link or plus code"><textarea id=nt rows=2 placeholder="Notes (optional)"></textarea><button onclick="addY()" style="width:100%">Add delivery</button></div>
@@ -18,30 +19,36 @@ button.o{width:34px;height:34px;flex:none;padding:0;border-radius:99px;backgroun
 <h2 id=th style="display:none">Recently deleted</h2><div id=tr class=b style="display:none"></div>
 <div id=lk class=b style="display:none;margin-top:12px;word-break:break-all"></div>
 <script>
-var sel=[],op={},S,$=function(i){return document.getElementById(i)};
+var sel=[],op={},S={drivers:[],deliveries:[],trash:[]},$=function(i){return document.getElementById(i)};
 function e(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function api(p,b){return fetch('/api/'+p,{method:b?'POST':'GET',body:b?JSON.stringify(b):undefined}).then(function(r){if(r.status==401)location.reload();return r.json()})}
-function load(){api('state').then(function(s){S=s;$('dt').textContent=s.date;
+var ver=0,pend=0;
+function load(){var v=ver;api('state').then(function(s){if(v!==ver||pend)return;S=s;render()})}
+function mut(p,b){ver++;pend++;var f=function(r){pend--;return r};return api(p,b).then(f,function(x){pend--;throw x})}
+function done(r){if(r&&r.error)alert(r.error);load()}
+function cn(a,st){return a.filter(function(x){return x.status==st}).length}
+function render(){var s=S;$('dt').textContent=s.date;
 var nm={};s.drivers.forEach(function(d){nm[d.id]=d.name});
 var by={};s.deliveries.forEach(function(d){if(d.driverId&&nm[d.driverId])(by[d.driverId]=by[d.driverId]||[]).push(d)});
-$('dr').innerHTML=s.drivers.map(function(d){var o=op[d.id],ls=(by[d.id]||[]).sort(function(a,b){return(a.seq||1e9)-(b.seq||1e9)});return '<div class=dw><div class=d><div class=f onclick="ot(\''+d.id+'\')" style="cursor:pointer"><b>'+(o?'&#9662; ':'&#9656; ')+e(d.name)+'</b><div class=k><span>'+d.total+' total</span><span>'+d.delivered+' done</span><span>'+d.pending+' pending</span><span>'+d.unreachable+' no answer</span></div></div>'+
+$('dr').innerHTML=s.drivers.map(function(d){var o=op[d.id],ls=(by[d.id]||[]).sort(function(a,b){return(a.seq||1e9)-(b.seq||1e9)});return '<div class=dw><div class=d><div class=f onclick="ot(\''+d.id+'\')" style="cursor:pointer"><b>'+(o?'&#9662; ':'&#9656; ')+e(d.name)+'</b><div class=k><span>'+ls.length+' total</span><span>'+cn(ls,'delivered')+' done</span><span>'+cn(ls,'pending')+' pending</span><span>'+cn(ls,'unreachable')+' no answer</span></div></div>'+
 (d.link?'<button class=s onclick="show(\''+d.link+'\',\''+e(d.name)+'\')">Link</button>':'')+'<button class=x onclick="delD(\''+d.id+'\')">Remove</button></div>'+
 (o?'<div class=dl>'+(ls.map(function(x,i){return '<div class=d><span class=sq>'+(i+1)+'</span><div class=f><b>'+e(x.customer)+'</b> <span class="p '+x.status+'">'+x.status+'</span><div class=m>'+e(x.address)+(x.phone?' | '+e(x.phone):'')+'</div><div style="margin-top:8px"><a class=dx onclick="delY(\''+x.id+'\')">Delete</a></div></div><button class=s onclick="un(\''+x.id+'\')">Unassign</button></div>'}).join('')||'<div class=m style="padding:6px 0">No deliveries assigned.</div>')+'</div>':'')+'</div>'}).join('')||'<div class=m>No drivers yet.</div>';
 var pv=$('sd').value;$('sd').innerHTML=s.drivers.map(function(d){return '<option value='+d.id+'>'+e(d.name)+'</option>'}).join('');if(pv&&nm[pv])$('sd').value=pv;
 var pl=s.deliveries.filter(function(d){return !(d.driverId&&nm[d.driverId])});var have={};pl.forEach(function(d){have[d.id]=1});sel=sel.filter(function(i){return have[i]});
 $('ls').innerHTML=pl.map(function(d){return '<div class=d><button class="o'+(sel.indexOf(d.id)>=0?' on':'')+'" onclick="tg(\''+d.id+'\')">'+(sel.indexOf(d.id)>=0?sel.indexOf(d.id)+1:'')+'</button><div class=f><b>'+e(d.customer)+'</b><div class=m>'+e(d.address)+(d.phone?' | '+e(d.phone):'')+'</div></div><button class=x onclick="delY(\''+d.id+'\')">Delete</button></div>'}).join('')||'<div class=m>No unassigned deliveries.</div>';
 var tr=s.trash||[];$('th').style.display=$('tr').style.display=tr.length?'block':'none';$('tr').innerHTML=tr.slice().sort(function(a,b){return b.deletedAt-a.deletedAt}).map(function(d){var m=Math.round((Date.now()-d.deletedAt)/6e4),ago=m<60?m+' min ago':m<1440?Math.floor(m/60)+' h ago':Math.floor(m/1440)+' d ago';return '<div class=d><div class=f><b>'+e(d.customer)+'</b><div class=m>'+e(d.address)+'</div><div class=m>Deleted '+ago+'</div></div><button class=s onclick="rs(\''+d.id+'\')">Restore</button></div>'}).join('');
-$('as').style.display=pl.length&&s.drivers.length?'block':'none'})}
-function addD(){if($('dn').value.trim())api('driver',{name:$('dn').value}).then(function(){$('dn').value='';load()})}
-function delD(i){if(confirm('Remove driver? Their link stops working.'))api('driver/delete',{id:i}).then(load)}
-function addY(){api('delivery',{customer:$('cu').value,phone:$('ph').value,address:$('ad').value,notes:$('nt').value}).then(function(r){if(r.error)return alert(r.error);['cu','ph','ad','nt'].forEach(function(i){$(i).value=''});load()})}
-function delY(i){var n='';(S.deliveries||[]).forEach(function(d){if(d.id==i)n=d.customer});if(confirm('Delete "'+n+'"? You can bring it back from Recently deleted.'))api('delivery/delete',{id:i}).then(load)}
-function ot(i){op[i]=!op[i];load()}
-function un(i){if(confirm('Move back to unassigned? It goes to the top list so you can assign it again.'))api('unassign',{id:i}).then(load)}
-function rs(i){api('delivery/restore',{id:i}).then(load)}
-function tg(i){var k=sel.indexOf(i);if(k>=0)sel.splice(k,1);else sel.push(i);load()}
-function asg(){var ids=sel.slice();if(!ids.length)return alert('Tick deliveries first');
-api('assign',{driverId:$('sd').value,ids:ids}).then(function(r){sel=[];show(r.token,$('sd').options[$('sd').selectedIndex].text);load()})}
+$('as').style.display=pl.length&&s.drivers.length?'block':'none'}
+function addD(){var n=$('dn').value.trim();if(!n)return;$('dn').value='';S.drivers.push({id:'tmp'+Date.now(),name:n});render();mut('driver',{name:n}).then(done,load)}
+function delD(i){if(!confirm('Remove driver? Their link stops working.'))return;S.drivers=S.drivers.filter(function(d){return d.id!=i});S.deliveries.forEach(function(d){if(d.driverId==i&&d.status=='pending')d.driverId=null});render();mut('driver/delete',{id:i}).then(done,load)}
+function addY(){var b={customer:$('cu').value,phone:$('ph').value,address:$('ad').value,notes:$('nt').value};if(!b.customer.trim()&&!b.address.trim())return alert('Enter a name or address');['cu','ph','ad','nt'].forEach(function(i){$(i).value=''});S.deliveries.push({id:'tmp'+Date.now(),customer:b.customer,phone:b.phone,address:b.address,notes:b.notes,driverId:null,status:'pending'});render();mut('delivery',b).then(done,load)}
+function delY(i){var n='',it=null;S.deliveries.forEach(function(d){if(d.id==i){n=d.customer;it=d}});if(!confirm('Delete "'+n+'"? You can bring it back from Recently deleted.'))return;S.deliveries=S.deliveries.filter(function(d){return d.id!=i});if(it){it.deletedAt=Date.now();(S.trash=S.trash||[]).push(it)}render();mut('delivery/delete',{id:i}).then(done,load)}
+function rs(i){var it=null;S.trash=(S.trash||[]).filter(function(d){if(d.id==i){it=d;return false}return true});if(it){it.driverId=null;it.status='pending';S.deliveries.push(it)}render();mut('delivery/restore',{id:i}).then(done,load)}
+function un(i){if(!confirm('Move back to unassigned? It goes to the top list so you can assign it again.'))return;S.deliveries.forEach(function(d){if(d.id==i){d.driverId=null;d.status='pending';delete d.seq}});render();mut('unassign',{id:i}).then(done,load)}
+function ot(i){op[i]=!op[i];render()}
+function tg(i){if(String(i).indexOf('tmp')==0)return;var k=sel.indexOf(i);if(k>=0)sel.splice(k,1);else sel.push(i);render()}
+function asg(){var ids=sel.slice();if(!ids.length)return alert('Tick deliveries first');var dv=$('sd').value,dr=S.drivers.filter(function(d){return d.id==dv})[0];if(!dr)return;var btn=document.querySelector('#as .g'),old=btn.textContent;btn.disabled=true;btn.textContent='Assigning...';
+S.deliveries.forEach(function(d){var k=ids.indexOf(d.id);if(k>=0){d.driverId=dv;d.seq=k+1}});sel=[];op[dv]=true;render();if(dr.link)show(dr.link,dr.name);
+mut('assign',{driverId:dv,ids:ids}).then(function(r){btn.disabled=false;btn.textContent=old;if(r&&r.token&&!dr.link)show(r.token,dr.name);load()},function(){btn.disabled=false;btn.textContent=old;load()})}
 function show(t,n){var u=location.origin+'/d/'+t;$('lk').style.display='block';
 $('lk').innerHTML='<b>'+n+"'s link (valid today)</b><br><a href=\""+u+'">'+u+'</a><div class=k style="margin-top:10px"><button onclick="cp(\''+u+'\')">Copy</button><a href="https://wa.me/?text='+encodeURIComponent('Your deliveries for today: '+u)+'" target=_blank><button class=g>WhatsApp</button></a></div>';$('lk').scrollIntoView()}
 function cp(u){navigator.clipboard?navigator.clipboard.writeText(u).then(function(){alert('Copied')}):prompt('Copy',u)}
