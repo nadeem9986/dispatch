@@ -11,15 +11,18 @@ header{position:sticky;top:0;background:#111;color:#fff;padding:14px 16px}h1{mar
 </style></head><body><header><h1 id=h>Loading…</h1><div id=sub></div></header><main id=l></main>
 <script>
 var T=location.pathname.split('/').pop(),L=document.getElementById('l');
+var U=/https?:\/\/[^\s]+/i;
+function nav(a){var m=U.exec(a);return m?m[0]:'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(a)}
+function shown(a){return U.test(a)?(a.replace(U,'').trim()||'Map pin (tap Navigate)'):a}
 function e(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function load(){fetch('/api/d/'+T).then(function(r){if(r.status==410)return location.reload();return r.json()}).then(function(d){
 if(!d)return;h.textContent='Hi '+d.driver;var n=d.deliveries.filter(function(x){return x.status=='pending'}).length;
 sub.textContent=n+' to do, '+(d.deliveries.length-n)+' done';
 L.innerHTML=d.deliveries.length?d.deliveries.map(function(x){var p=x.status=='pending';
-return '<div class="c '+x.status+'"><div class=n>'+e(x.customer)+'</div><div class=a>'+e(x.address)+'</div>'+
+return '<div class="c '+x.status+'"><div class=n>'+e(x.customer)+'</div><div class=a>'+e(shown(x.address))+'</div>'+
 (x.notes?'<div class=nt>'+e(x.notes)+'</div>':'')+
 (p?'<div class=r>'+(x.phone?'<a class=call href="tel:'+e(x.phone)+'">Call</a>':'')+
-'<a class=nav target=_blank rel=noopener href="https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(x.address)+'">Navigate</a></div>'+
+'<a class=nav target=_blank rel=noopener href="'+e(nav(x.address))+'">Navigate</a></div>'+
 '<div class=r><button class=ok onclick="s(\''+x.id+'\',\'delivered\')">Delivered</button><button class=no onclick="s(\''+x.id+'\',\'unreachable\')">Couldn\'t reach</button></div>'
 :'<div class=r><span class=tag style="color:#333;flex:2;padding:13px 0;background:none">'+(x.status=='delivered'?'Delivered':'Couldn\'t reach')+'</span><button class=undo onclick="s(\''+x.id+'\',\'pending\')">Undo</button></div>')+'</div>'}).join(''):'<p style="padding:16px">No deliveries yet.</p>'})}
 function s(i,st){fetch('/api/d/'+T+'/status',{method:'POST',body:JSON.stringify({id:i,status:st})}).then(load)}
