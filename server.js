@@ -108,7 +108,7 @@ const server = http.createServer(async (req, res) => {
     // ---- admin
     if (p === '/login' && req.method === 'POST') {
       const b = await body(req);
-      if (ADMIN_KEY && b.key === ADMIN_KEY) {
+      if (ADMIN_KEY && String(b.key || '').replace(/\s+/g, '') === ADMIN_KEY) {
         res.writeHead(200, { 'set-cookie': 'ak=' + encodeURIComponent(ADMIN_KEY) + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000; Secure', 'content-type': 'application/json' });
         return res.end('{"ok":true}');
       }
