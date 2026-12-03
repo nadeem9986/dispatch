@@ -7,18 +7,40 @@ const DATA = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 const PUB = path.join(__dirname, 'public');
 
 let db = { drivers: [], deliveries: [], links: [] };
-try { db = JSON.parse(fs.readFileSync(DATA, 'utf8')); } catch (e) {}
-let saving = false, dirty = false;
-function save() {
-  dirty = true; if (saving) return; saving = true;
-  setImmediate(function w() {
-    dirty = false;
-    fs.writeFile(DATA + '.tmp', JSON.stringify(db), err => {
-      if (!err) try { fs.renameSync(DATA + '.tmp', DATA); } catch (e) {}
-      if (dirty) return w(); saving = false;
-    });
-  });
+// Storage: Postgres (Neon SQL-over-HTTP, no dependencies) when DATABASE_URL is set, else a JSON file.
+const DB_URL = process.env.DATABASE_URL || '';
+let sqlEndpoint = '';
+if (DB_URL) { try { sqlEndpoint = 'https://' + new URL(DB_URL).hostname + '/sql'; } catch (e) { console.error('Bad DATABASE_URL'); } }
+async function sql(query, params) {
+  const r = await fetch(sqlEndpoint, { method: 'POST',
+    headers: { 'content-type': 'application/json', 'Neon-Connection-String': DB_URL },
+    body: JSON.stringify({ query, params: params || [] }) });
+  if (!r.ok) throw new Error('sql ' + r.status + ' ' + (await r.text()).slice(0, 200));
+  return r.json();
 }
+async function load() {
+  if (sqlEndpoint) {
+    await sql('create table if not exists kv (k text primary key, v jsonb not null, updated timestamptz default now())');
+    const r = await sql("select v from kv where k = 'state'");
+    if (r.rows && r.rows[0]) db = typeof r.rows[0].v === 'string' ? JSON.parse(r.rows[0].v) : r.rows[0].v;
+    console.log('Loaded state from Postgres');
+  } else { try { db = JSON.parse(fs.readFileSync(DATA, 'utf8')); } catch (e) {} }
+}
+let saving = false, dirty = false;
+async function flush() {
+  if (saving) return; saving = true;
+  try {
+    while (dirty) {
+      dirty = false;
+      const json = JSON.stringify(db);
+      try {
+        if (sqlEndpoint) await sql("insert into kv (k, v) values ('state', $1::jsonb) on conflict (k) do update set v = excluded.v, updated = now()", [json]);
+        else { fs.writeFileSync(DATA + '.tmp', json); fs.renameSync(DATA + '.tmp', DATA); }
+      } catch (e) { console.error('save failed', e.message); dirty = true; await new Promise(r => setTimeout(r, 2000)); }
+    }
+  } finally { saving = false; }
+}
+function save() { dirty = true; flush(); }
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date()); // YYYY-MM-DD
 const id = () => crypto.randomBytes(5).toString('hex');
 const token = () => crypto.randomBytes(24).toString('base64url');
@@ -59,7 +81,7 @@ function findLink(tok) {
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
   try {
     // ---- driver (no login, token only)
@@ -148,4 +170,5 @@ http.createServer(async (req, res) => {
     }
     send(res, 404, 'Not found', 'text/plain');
   } catch (e) { console.error(e); send(res, 500, { error: 'server' }); }
-}).listen(PORT, () => console.log('Dispatch on :' + PORT + (ADMIN_KEY ? '' : ' (WARNING: no ADMIN_KEY set, admin is open)')));
+});
+load().then(() => server.listen(PORT, () => console.log('Dispatch on :' + PORT + (ADMIN_KEY ? '' : ' (WARNING: no ADMIN_KEY set, admin is open)')))).catch(e => { console.error('Startup failed', e.message); process.exit(1); });
