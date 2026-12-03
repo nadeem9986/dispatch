@@ -85,6 +85,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
   try {
+    if (p === '/healthz') return send(res, 200, 'ok', 'text/plain');
     // ---- driver (no login, token only)
     let m;
     if ((m = /^\/d\/([\w-]{20,})$/.exec(p)) && req.method === 'GET') {
