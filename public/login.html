@@ -1,6 +1,11 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Admin</title>
 <body style="font:18px system-ui;padding:32px;max-width:360px;margin:auto"><h2>Dispatch admin</h2>
-<input id=k type=password placeholder="Admin key" style="width:100%;padding:12px;font-size:18px;box-sizing:border-box">
-<button onclick="go()" style="width:100%;padding:12px;margin-top:10px;font-size:18px">Enter</button><p id=m style="color:#b00"></p>
-<script>function go(){fetch('/login',{method:'POST',body:JSON.stringify({key:k.value})}).then(r=>r.ok?location.reload():m.textContent='Wrong key')}
-k.onkeydown=e=>e.key=='Enter'&&go()</script>
+<form id=f autocomplete=off>
+<input id=k type=text name=adminkey placeholder="Admin key" autocomplete=off autocapitalize=off autocorrect=off spellcheck=false style="width:100%;padding:12px;font-size:18px;box-sizing:border-box;-webkit-text-security:disc">
+<label style="display:block;margin:8px 0"><input id=s type=checkbox> Show key</label>
+<button type=submit style="width:100%;padding:12px;font-size:18px">Enter</button></form><p id=m style="color:#b00"></p>
+<script>
+s.onchange=function(){k.style.webkitTextSecurity=s.checked?'none':'disc'};
+f.onsubmit=function(e){e.preventDefault();m.textContent='';
+fetch('/login',{method:'POST',body:JSON.stringify({key:k.value.replace(/\s+/g,'')})}).then(function(r){r.ok?location.reload():m.textContent='Wrong key. Check for extra spaces or a different password.'})};
+</script>
