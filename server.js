@@ -48,6 +48,7 @@ function prune() {
   const cut = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   db.deliveries = db.deliveries.filter(d => d.date >= cut);
   db.links = db.links.filter(l => l.date >= cut);
+  db.trash = (db.trash || []).filter(d => d.deletedAt >= Date.now() - 7 * 864e5);
 }
 const clip = (s, n) => String(s || '').trim().slice(0, n);
 
@@ -127,7 +128,8 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, {
           date: t,
           drivers: db.drivers.map(d => ({ ...d, ...stats(d.id), link: (db.links.find(l => l.driverId === d.id && l.date === t) || {}).token || null })),
-          deliveries: db.deliveries.filter(d => d.date === t)
+          deliveries: db.deliveries.filter(d => d.date === t),
+          trash: (db.trash || []).map(({ id, customer, address, phone, deletedAt }) => ({ id, customer, address, phone, deletedAt }))
         });
       }
       const b = req.method === 'POST' ? await body(req) : {};
@@ -148,7 +150,17 @@ const server = http.createServer(async (req, res) => {
         save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/delivery/delete' && req.method === 'POST') {
+        const old = db.deliveries.find(d => d.id === b.id);
+        if (old) { db.trash = db.trash || []; db.trash.push({ ...old, deletedAt: Date.now() }); }
         db.deliveries = db.deliveries.filter(d => d.id !== b.id); save(); return send(res, 200, { ok: true });
+      }
+      if (p === '/api/delivery/restore' && req.method === 'POST') {
+        db.trash = db.trash || [];
+        const i = db.trash.findIndex(d => d.id === b.id);
+        if (i < 0) return send(res, 404, { error: 'not found' });
+        const d = db.trash.splice(i, 1)[0]; delete d.deletedAt; delete d.seq;
+        d.driverId = null; d.status = 'pending'; d.date = t;
+        db.deliveries.push(d); save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/assign' && req.method === 'POST') {
         const drv = db.drivers.find(d => d.id === b.driverId);
