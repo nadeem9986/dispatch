@@ -94,7 +94,8 @@ const server = http.createServer(async (req, res) => {
     if ((m = /^\/api\/d\/([\w-]{20,})$/.exec(p)) && req.method === 'GET') {
       const f = findLink(m[1]); if (!f) return send(res, 410, { error: 'expired' });
       const list = db.deliveries.filter(d => d.date === today() && d.driverId === f.drv.id)
-        .map(({ id, address, customer, phone, notes, status }) => ({ id, address, customer, phone, notes, status }));
+        .sort((a, b) => (a.seq || 1e9) - (b.seq || 1e9))
+        .map(({ id, address, customer, phone, notes, status, seq }) => ({ id, address, customer, phone, notes, status, seq }));
       return send(res, 200, { driver: f.drv.name, deliveries: list });
     }
     if ((m = /^\/api\/d\/([\w-]{20,})\/status$/.exec(p)) && req.method === 'POST') {
@@ -152,8 +153,8 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/assign' && req.method === 'POST') {
         const drv = db.drivers.find(d => d.id === b.driverId);
         if (!drv || !Array.isArray(b.ids)) return send(res, 400, { error: 'bad' });
-        const ids = new Set(b.ids);
-        db.deliveries.forEach(d => { if (d.date === t && ids.has(d.id)) { d.driverId = drv.id; if (d.status !== 'pending' && b.reset) d.status = 'pending'; } });
+        const ids = new Set(b.ids), ord = {}; b.ids.forEach((x, i) => { ord[x] = i + 1; });
+        db.deliveries.forEach(d => { if (d.date === t && ids.has(d.id)) { d.driverId = drv.id; d.seq = ord[d.id]; if (d.status !== 'pending' && b.reset) d.status = 'pending'; } });
         let l = db.links.find(x => x.driverId === drv.id && x.date === t);
         if (!l) { l = { token: token(), driverId: drv.id, date: t }; db.links.push(l); }
         save(); return send(res, 200, { token: l.token });
