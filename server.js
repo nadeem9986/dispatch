@@ -45,9 +45,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(ne
 const id = () => crypto.randomBytes(5).toString('hex');
 const token = () => crypto.randomBytes(24).toString('base64url');
 function prune() {
-  const cut = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  db.deliveries = db.deliveries.filter(d => d.date >= cut);
-  db.links = db.links.filter(l => l.date >= cut);
+  // deliveries and driver links are permanent: nothing is removed by date
   db.trash = (db.trash || []).filter(d => d.deletedAt >= Date.now() - 7 * 864e5);
 }
 const clip = (s, n) => String(s || '').trim().slice(0, n);
@@ -70,13 +68,13 @@ function send(res, code, obj, type) {
   res.end(typeof obj === 'string' ? obj : JSON.stringify(obj));
 }
 function stats(driverId) {
-  const t = today(), ds = db.deliveries.filter(d => d.date === t && d.driverId === driverId);
+  const ds = db.deliveries.filter(d => d.driverId === driverId);
   return { total: ds.length, delivered: ds.filter(d => d.status === 'delivered').length,
     unreachable: ds.filter(d => d.status === 'unreachable').length, pending: ds.filter(d => d.status === 'pending').length };
 }
 function findLink(tok) {
   const l = db.links.find(x => x.token === tok);
-  if (!l || l.date !== today()) return null; // expires at end of the day (TZ)
+  if (!l) return null; // link stays valid until the admin regenerates it or removes the driver
   const drv = db.drivers.find(d => d.id === l.driverId);
   return drv ? { l, drv } : null;
 }
@@ -95,15 +93,15 @@ const server = http.createServer(async (req, res) => {
     }
     if ((m = /^\/api\/d\/([\w-]{20,})$/.exec(p)) && req.method === 'GET') {
       const f = findLink(m[1]); if (!f) return send(res, 410, { error: 'expired' });
-      const list = db.deliveries.filter(d => d.date === today() && d.driverId === f.drv.id)
-        .sort((a, b) => (a.seq || 1e9) - (b.seq || 1e9))
+      const list = db.deliveries.filter(d => d.driverId === f.drv.id)
+        .sort((a, b) => ((a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1)) || ((a.seq || 1e9) - (b.seq || 1e9)))
         .map(({ id, address, customer, phone, notes, status, seq }) => ({ id, address, customer, phone, notes, status, seq }));
       return send(res, 200, { driver: f.drv.name, deliveries: list });
     }
     if ((m = /^\/api\/d\/([\w-]{20,})\/status$/.exec(p)) && req.method === 'POST') {
       const f = findLink(m[1]); if (!f) return send(res, 410, { error: 'expired' });
       const b = await body(req);
-      const d = db.deliveries.find(x => x.id === b.id && x.driverId === f.drv.id && x.date === today());
+      const d = db.deliveries.find(x => x.id === b.id && x.driverId === f.drv.id);
       if (!d || !['pending', 'delivered', 'unreachable'].includes(b.status)) return send(res, 400, { error: 'bad' });
       d.status = b.status; d.at = Date.now(); save();
       return send(res, 200, { ok: true });
@@ -128,8 +126,8 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/state' && req.method === 'GET') {
         return send(res, 200, {
           date: t,
-          drivers: db.drivers.map(d => ({ ...d, ...stats(d.id), link: (db.links.find(l => l.driverId === d.id && l.date === t) || {}).token || null })),
-          deliveries: db.deliveries.filter(d => d.date === t),
+          drivers: db.drivers.map(d => ({ ...d, ...stats(d.id), link: (db.links.find(l => l.driverId === d.id) || {}).token || null })),
+          deliveries: db.deliveries,
           trash: (db.trash || []).map(({ id, customer, address, phone, deletedAt }) => ({ id, customer, address, phone, deletedAt }))
         });
       }
@@ -167,8 +165,8 @@ const server = http.createServer(async (req, res) => {
         const drv = db.drivers.find(d => d.id === b.driverId);
         if (!drv || !Array.isArray(b.ids)) return send(res, 400, { error: 'bad' });
         const ids = new Set(b.ids), ord = {}; b.ids.forEach((x, i) => { ord[x] = i + 1; });
-        db.deliveries.forEach(d => { if (d.date === t && ids.has(d.id)) { d.driverId = drv.id; d.seq = ord[d.id]; if (d.status !== 'pending' && b.reset) d.status = 'pending'; } });
-        let l = db.links.find(x => x.driverId === drv.id && x.date === t);
+        db.deliveries.forEach(d => { if (ids.has(d.id)) { d.driverId = drv.id; d.seq = ord[d.id]; if (d.status !== 'pending' && b.reset) d.status = 'pending'; } });
+        let l = db.links.find(x => x.driverId === drv.id);
         if (!l) { l = { token: token(), driverId: drv.id, date: t }; db.links.push(l); }
         save(); return send(res, 200, { token: l.token });
       }
@@ -177,7 +175,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true });
       }
       if (p === '/api/newlink' && req.method === 'POST') { // revoke old link, make a fresh one
-        db.links = db.links.filter(l => !(l.driverId === b.driverId && l.date === t));
+        db.links = db.links.filter(l => l.driverId !== b.driverId);
         const l = { token: token(), driverId: b.driverId, date: t }; db.links.push(l); save();
         return send(res, 200, { token: l.token });
       }
