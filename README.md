@@ -15,20 +15,20 @@ Driver links expire at the end of the day (timezone `TZ_NAME`) and stop working 
 ```
 ADMIN_KEY=choose-a-long-key node server.js
 ```
-Open http://localhost:3000/. Needs Node 18+.
+Open http://localhost:3000/. Needs Node 18+. No packages to install.
 
 | Env | Meaning | Default |
 | --- | --- | --- |
 | `ADMIN_KEY` | Admin passcode. Always set it. Without it the admin page is open. | none |
+| `DATABASE_URL` | Neon (or any Neon-compatible) Postgres connection string. When set, all data is stored there and survives restarts. | unset: JSON file |
 | `PORT` | Port | 3000 |
 | `TZ_NAME` | Timezone for "end of day" | Asia/Kolkata |
-| `DATA_FILE` | JSON store path | ./data.json |
+| `DATA_FILE` | JSON file path, used only when `DATABASE_URL` is unset | ./data.json |
 
 Use HTTPS in production (the admin cookie is `Secure`).
 
-## Free hosting, honest notes
-Data lives in one JSON file, so the host needs a disk that survives restarts.
-- **Render free web service**: easy (`render.yaml` included), no cost, but the disk is ephemeral and the service sleeps after 15 minutes idle. Drivers, deliveries and links are lost on restart or redeploy. Persistent disks are paid. Fine for a trial, not for daily use. (https://render.com/docs/free, https://render.com/docs/disks)
-- **Fly.io**: a small volume works, but it needs a card on file and usage beyond the free credit is billed. (https://fly.io/pricing/)
-- **Truly free and durable**: Cloudflare Workers + D1 (free plan, 500 MB). It needs the storage layer ported from the JSON file to D1. Not included yet.
-- Or any cheap VPS or a spare PC with `node server.js` and a tunnel.
+## Storage and free hosting
+- Without `DATABASE_URL` the data is one JSON file. On a host with an ephemeral disk (Render free) it is wiped on every sleep or redeploy.
+- With `DATABASE_URL` the app keeps one JSON state row in a Postgres table `kv`, using Neon's SQL-over-HTTP endpoint (no driver needed). Neon Free: $0, no card, 1 GB per project, compute scales to zero after 5 minutes idle and wakes on the next query, and projects are not paused or deleted for inactivity (https://neon.com/faqs/does-neon-pause-inactive-projects, https://neon.com/faqs/free-plan-limits-and-quotas). Limits: 100 compute-hours per month per project, after which compute suspends until the next month.
+- Web host: Render free web service (`render.yaml` included). It sleeps after 15 minutes idle, so the first request takes up to a minute, but no data is lost. Services made from a public repo URL do not auto-deploy; press Manual Deploy after pushing.
+- The app runs a single instance and holds state in memory, writing every change through to the database. Do not run more than one instance.
