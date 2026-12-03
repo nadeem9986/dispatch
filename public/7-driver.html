@@ -1,0 +1,27 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Deliveries</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:17px/1.35 system-ui,sans-serif;background:#f3f4f6;color:#111}
+header{position:sticky;top:0;background:#111;color:#fff;padding:14px 16px}h1{margin:0;font-size:20px}#sub{opacity:.75;font-size:14px}
+.c{background:#fff;margin:12px;padding:14px;border-radius:12px;border-left:6px solid #f59e0b}
+.c.delivered{border-color:#16a34a;opacity:.6}.c.unreachable{border-color:#dc2626;opacity:.75}
+.n{font-weight:700;font-size:19px}.a{margin:4px 0}.nt{background:#fef3c7;padding:6px 8px;border-radius:6px;margin:6px 0;font-size:15px}
+.r{display:flex;gap:8px;margin-top:10px}.r>*{flex:1;text-align:center;padding:13px 4px;border-radius:10px;border:0;font:600 16px system-ui;text-decoration:none;color:#fff}
+.call{background:#2563eb}.nav{background:#0d9488}.ok{background:#16a34a}.no{background:#dc2626}.undo{background:#6b7280}
+.tag{font-size:13px;font-weight:700;text-transform:uppercase}
+</style></head><body><header><h1 id=h>Loading…</h1><div id=sub></div></header><main id=l></main>
+<script>
+var T=location.pathname.split('/').pop(),L=document.getElementById('l');
+function e(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function load(){fetch('/api/d/'+T).then(function(r){if(r.status==410)return location.reload();return r.json()}).then(function(d){
+if(!d)return;h.textContent='Hi '+d.driver;var n=d.deliveries.filter(function(x){return x.status=='pending'}).length;
+sub.textContent=n+' to do, '+(d.deliveries.length-n)+' done';
+L.innerHTML=d.deliveries.length?d.deliveries.map(function(x){var p=x.status=='pending';
+return '<div class="c '+x.status+'"><div class=n>'+e(x.customer)+'</div><div class=a>'+e(x.address)+'</div>'+
+(x.notes?'<div class=nt>'+e(x.notes)+'</div>':'')+
+(p?'<div class=r>'+(x.phone?'<a class=call href="tel:'+e(x.phone)+'">Call</a>':'')+
+'<a class=nav target=_blank rel=noopener href="https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(x.address)+'">Navigate</a></div>'+
+'<div class=r><button class=ok onclick="s(\''+x.id+'\',\'delivered\')">Delivered</button><button class=no onclick="s(\''+x.id+'\',\'unreachable\')">Couldn\'t reach</button></div>'
+:'<div class=r><span class=tag style="color:#333;flex:2;padding:13px 0;background:none">'+(x.status=='delivered'?'Delivered':'Couldn\'t reach')+'</span><button class=undo onclick="s(\''+x.id+'\',\'pending\')">Undo</button></div>')+'</div>'}).join(''):'<p style="padding:16px">No deliveries yet.</p>'})}
+function s(i,st){fetch('/api/d/'+T+'/status',{method:'POST',body:JSON.stringify({id:i,status:st})}).then(load)}
+load();setInterval(function(){if(!document.hidden)load()},60000);
+</script></body></html>
