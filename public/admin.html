@@ -31,7 +31,7 @@ function render(){var s=S;$('dt').textContent=s.date;
 var nm={};s.drivers.forEach(function(d){nm[d.id]=d.name});
 var by={};s.deliveries.forEach(function(d){if(d.driverId&&nm[d.driverId])(by[d.driverId]=by[d.driverId]||[]).push(d)});
 $('dr').innerHTML=s.drivers.map(function(d){var o=op[d.id],ls=(by[d.id]||[]).sort(function(a,b){return(a.seq||1e9)-(b.seq||1e9)});return '<div class=dw><div class=d><div class=f onclick="ot(\''+d.id+'\')" style="cursor:pointer"><b>'+(o?'&#9662; ':'&#9656; ')+e(d.name)+'</b><div class=k><span>'+ls.length+' total</span><span>'+cn(ls,'delivered')+' done</span><span>'+cn(ls,'pending')+' pending</span><span>'+cn(ls,'unreachable')+' no answer</span></div></div>'+
-(d.link?'<button class=s onclick="show(\''+d.link+'\',\''+e(d.name)+'\')">Link</button>':'')+'<button class=x onclick="delD(\''+d.id+'\')">Remove</button></div>'+
+'<button class=s onclick="lnk(\''+d.id+'\')">Link</button>'+'<button class=x onclick="delD(\''+d.id+'\')">Remove</button></div>'+
 (o?'<div class=dl>'+(ls.map(function(x,i){return '<div class=d><span class=sq>'+(i+1)+'</span><div class=f><b>'+e(x.customer)+'</b> <span class="p '+x.status+'">'+x.status+'</span><div class=m>'+e(x.address)+(x.phone?' | '+e(x.phone):'')+'</div><div style="margin-top:8px"><a class=dx onclick="delY(\''+x.id+'\')">Delete</a></div></div><button class=s onclick="un(\''+x.id+'\')">Unassign</button></div>'}).join('')||'<div class=m style="padding:6px 0">No deliveries assigned.</div>')+'</div>':'')+'</div>'}).join('')||'<div class=m>No drivers yet.</div>';
 var pv=$('sd').value;$('sd').innerHTML=s.drivers.map(function(d){return '<option value='+d.id+'>'+e(d.name)+'</option>'}).join('');if(pv&&nm[pv])$('sd').value=pv;
 var pl=s.deliveries.filter(function(d){return !(d.driverId&&nm[d.driverId])});var have={};pl.forEach(function(d){have[d.id]=1});sel=sel.filter(function(i){return have[i]});
@@ -47,10 +47,12 @@ function un(i){if(!confirm('Move back to unassigned? It goes to the top list so 
 function ot(i){op[i]=!op[i];render()}
 function tg(i){if(String(i).indexOf('tmp')==0)return;var k=sel.indexOf(i);if(k>=0)sel.splice(k,1);else sel.push(i);render()}
 function asg(){var ids=sel.slice();if(!ids.length)return alert('Tick deliveries first');var dv=$('sd').value,dr=S.drivers.filter(function(d){return d.id==dv})[0];if(!dr)return;var btn=document.querySelector('#as .g'),old=btn.textContent;btn.disabled=true;btn.textContent='Assigning...';
-S.deliveries.forEach(function(d){var k=ids.indexOf(d.id);if(k>=0){d.driverId=dv;d.seq=k+1}});sel=[];op[dv]=true;render();if(dr.link)show(dr.link,dr.name);
-mut('assign',{driverId:dv,ids:ids}).then(function(r){btn.disabled=false;btn.textContent=old;if(r&&r.token&&!dr.link)show(r.token,dr.name);load()},function(){btn.disabled=false;btn.textContent=old;load()})}
-function show(t,n){var u=location.origin+'/d/'+t;$('lk').style.display='block';
-$('lk').innerHTML='<b>'+n+"'s link (valid today)</b><br><a href=\""+u+'">'+u+'</a><div class=k style="margin-top:10px"><button onclick="cp(\''+u+'\')">Copy</button><a href="https://wa.me/?text='+encodeURIComponent('Your deliveries for today: '+u)+'" target=_blank><button class=g>WhatsApp</button></a></div>';$('lk').scrollIntoView()}
+S.deliveries.forEach(function(d){var k=ids.indexOf(d.id);if(k>=0){d.driverId=dv;d.seq=k+1}});sel=[];op[dv]=true;render();if(dr.link)show(dr.link,dr.name,dr.id);
+mut('assign',{driverId:dv,ids:ids}).then(function(r){btn.disabled=false;btn.textContent=old;if(r&&r.token&&!dr.link)show(r.token,dr.name,dr.id);load()},function(){btn.disabled=false;btn.textContent=old;load()})}
+function lnk(i){var d=S.drivers.filter(function(x){return x.id==i})[0];if(!d||String(i).indexOf('tmp')==0)return;if(d.link)return show(d.link,d.name,i);mut('newlink',{driverId:i}).then(function(r){if(r&&r.token){d.link=r.token;show(r.token,d.name,i)}load()})}
+function rg(i){if(!confirm('Make a new link? The old link stops working and the driver needs the new one.'))return;var d=S.drivers.filter(function(x){return x.id==i})[0];mut('newlink',{driverId:i}).then(function(r){if(r&&r.token){d.link=r.token;show(r.token,d.name,i)}load()})}
+function show(t,n,did){var u=location.origin+'/d/'+t;$('lk').style.display='block';
+$('lk').innerHTML='<b>'+n+"'s link (permanent)</b><br><a href=\""+u+'">'+u+'</a><div class=k style="margin-top:10px"><button onclick="cp(\''+u+'\')">Copy</button><a href="https://wa.me/?text='+encodeURIComponent('Your deliveries: '+u)+'" target=_blank><button class=g>WhatsApp</button></a>'+(did?'<button class=x onclick="rg(\''+did+'\')">New link</button>':'')+'</div>';$('lk').scrollIntoView()}
 function cp(u){navigator.clipboard?navigator.clipboard.writeText(u).then(function(){alert('Copied')}):prompt('Copy',u)}
 load();setInterval(function(){if(!document.hidden)load()},30000);
 </script></body></html>
