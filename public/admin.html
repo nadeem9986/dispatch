@@ -8,28 +8,33 @@ button{padding:11px 14px;border:0;border-radius:8px;background:#111;color:#fff;f
 .p{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;background:#e5e7eb}.p.delivered{background:#bbf7d0}.p.unreachable{background:#fecaca}.p.pending{background:#fde68a}
 .k{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.k span{background:#f3f4f6;padding:3px 9px;border-radius:99px;font-size:13px}
 button.o{width:34px;height:34px;flex:none;padding:0;border-radius:99px;background:#fff;border:2px solid #9ca3af;color:#fff;font:700 16px system-ui}button.o.on{background:#111;border-color:#111}
+.dw{border-top:1px solid #eee}.dw:first-child{border-top:0}.dw>.d{border-top:0}.dl{padding:0 0 8px 0}.dl button{padding:8px 9px;font-size:13px}.sq{display:inline-block;background:#111;color:#fff;border-radius:99px;min-width:26px;height:26px;line-height:26px;text-align:center;font-weight:700;font-size:14px;flex:none}
 </style></head><body><h1>Dispatch <span id=dt style="font-weight:400;font-size:14px;opacity:.7"></span></h1>
 <h2>Drivers</h2><div class=b><div id=dr></div><div style="display:flex;gap:8px"><input id=dn placeholder="New driver name"><button onclick="addD()">Add</button></div></div>
 <h2>Add delivery</h2><div class=b><input id=cu placeholder="Customer name"><input id=ph type=tel placeholder="Customer phone"><input id=ad placeholder="Address, Maps link or plus code"><textarea id=nt rows=2 placeholder="Notes (optional)"></textarea><button onclick="addY()" style="width:100%">Add delivery</button></div>
-<h2>Today's deliveries</h2><div class=b><div id=ls></div>
+<h2>Today's deliveries (unassigned)</h2><div class=b><div id=ls></div>
 <div id=as style="display:none;border-top:2px solid #111;margin-top:8px;padding-top:8px"><select id=sd></select><button class=g style="width:100%" onclick="asg()">Assign selected and get link</button></div></div>
 <div id=lk class=b style="display:none;margin-top:12px;word-break:break-all"></div>
 <script>
-var sel=[],S,$=function(i){return document.getElementById(i)};
+var sel=[],op={},S,$=function(i){return document.getElementById(i)};
 function e(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function api(p,b){return fetch('/api/'+p,{method:b?'POST':'GET',body:b?JSON.stringify(b):undefined}).then(function(r){if(r.status==401)location.reload();return r.json()})}
 function load(){api('state').then(function(s){S=s;$('dt').textContent=s.date;
 var nm={};s.drivers.forEach(function(d){nm[d.id]=d.name});
-$('dr').innerHTML=s.drivers.map(function(d){return '<div class=d><div class=f><b>'+e(d.name)+'</b><div class=k><span>'+d.total+' total</span><span>'+d.delivered+' done</span><span>'+d.pending+' pending</span><span>'+d.unreachable+' no answer</span></div></div>'+
-(d.link?'<button class=s onclick="show(\''+d.link+'\',\''+e(d.name)+'\')">Link</button>':'')+'<button class=x onclick="delD(\''+d.id+'\')">Remove</button></div>'}).join('')||'<div class=m>No drivers yet.</div>';
+var by={};s.deliveries.forEach(function(d){if(d.driverId&&nm[d.driverId])(by[d.driverId]=by[d.driverId]||[]).push(d)});
+$('dr').innerHTML=s.drivers.map(function(d){var o=op[d.id],ls=(by[d.id]||[]).sort(function(a,b){return(a.seq||1e9)-(b.seq||1e9)});return '<div class=dw><div class=d><div class=f onclick="ot(\''+d.id+'\')" style="cursor:pointer"><b>'+(o?'&#9662; ':'&#9656; ')+e(d.name)+'</b><div class=k><span>'+d.total+' total</span><span>'+d.delivered+' done</span><span>'+d.pending+' pending</span><span>'+d.unreachable+' no answer</span></div></div>'+
+(d.link?'<button class=s onclick="show(\''+d.link+'\',\''+e(d.name)+'\')">Link</button>':'')+'<button class=x onclick="delD(\''+d.id+'\')">Remove</button></div>'+
+(o?'<div class=dl>'+(ls.map(function(x,i){return '<div class=d><span class=sq>'+(i+1)+'</span><div class=f><b>'+e(x.customer)+'</b> <span class="p '+x.status+'">'+x.status+'</span><div class=m>'+e(x.address)+(x.phone?' | '+e(x.phone):'')+'</div></div><button class=s onclick="un(\''+x.id+'\')">Unassign</button><button class=x onclick="delY(\''+x.id+'\')">Delete</button></div>'}).join('')||'<div class=m style="padding:6px 0">No deliveries assigned.</div>')+'</div>':'')+'</div>'}).join('')||'<div class=m>No drivers yet.</div>';
 var pv=$('sd').value;$('sd').innerHTML=s.drivers.map(function(d){return '<option value='+d.id+'>'+e(d.name)+'</option>'}).join('');if(pv&&nm[pv])$('sd').value=pv;
-var have={};s.deliveries.forEach(function(d){have[d.id]=1});sel=sel.filter(function(i){return have[i]});
-$('ls').innerHTML=s.deliveries.map(function(d){return '<div class=d><button class="o'+(sel.indexOf(d.id)>=0?' on':'')+'" onclick="tg(\''+d.id+'\')">'+(sel.indexOf(d.id)>=0?sel.indexOf(d.id)+1:'')+'</button><div class=f><b>'+e(d.customer)+'</b> <span class="p '+d.status+'">'+d.status+'</span><div class=m>'+e(d.address)+(d.phone?' | '+e(d.phone):'')+'</div><div class=m>'+(d.driverId&&nm[d.driverId]?'Driver: '+e(nm[d.driverId])+(d.seq?' (stop '+d.seq+')':''):'Unassigned')+'</div></div><button class=x onclick="delY(\''+d.id+'\')">Delete</button></div>'}).join('')||'<div class=m>None yet.</div>';
-$('as').style.display=s.deliveries.length&&s.drivers.length?'block':'none'})}
+var pl=s.deliveries.filter(function(d){return !(d.driverId&&nm[d.driverId])});var have={};pl.forEach(function(d){have[d.id]=1});sel=sel.filter(function(i){return have[i]});
+$('ls').innerHTML=pl.map(function(d){return '<div class=d><button class="o'+(sel.indexOf(d.id)>=0?' on':'')+'" onclick="tg(\''+d.id+'\')">'+(sel.indexOf(d.id)>=0?sel.indexOf(d.id)+1:'')+'</button><div class=f><b>'+e(d.customer)+'</b><div class=m>'+e(d.address)+(d.phone?' | '+e(d.phone):'')+'</div></div><button class=x onclick="delY(\''+d.id+'\')">Delete</button></div>'}).join('')||'<div class=m>No unassigned deliveries.</div>';
+$('as').style.display=pl.length&&s.drivers.length?'block':'none'})}
 function addD(){if($('dn').value.trim())api('driver',{name:$('dn').value}).then(function(){$('dn').value='';load()})}
 function delD(i){if(confirm('Remove driver? Their link stops working.'))api('driver/delete',{id:i}).then(load)}
 function addY(){api('delivery',{customer:$('cu').value,phone:$('ph').value,address:$('ad').value,notes:$('nt').value}).then(function(r){if(r.error)return alert(r.error);['cu','ph','ad','nt'].forEach(function(i){$(i).value=''});load()})}
 function delY(i){if(confirm('Delete delivery?'))api('delivery/delete',{id:i}).then(load)}
+function ot(i){op[i]=!op[i];load()}
+function un(i){if(confirm('Move back to unassigned? It goes to the top list so you can assign it again.'))api('unassign',{id:i}).then(load)}
 function tg(i){var k=sel.indexOf(i);if(k>=0)sel.splice(k,1);else sel.push(i);load()}
 function asg(){var ids=sel.slice();if(!ids.length)return alert('Tick deliveries first');
 api('assign',{driverId:$('sd').value,ids:ids}).then(function(r){sel=[];show(r.token,$('sd').options[$('sd').selectedIndex].text);load()})}
