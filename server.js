@@ -21,6 +21,7 @@ async function sql(query, params) {
 async function load() {
   if (sqlEndpoint) {
     await sql('create table if not exists kv (k text primary key, v jsonb not null, updated timestamptz default now())');
+    await sql('create table if not exists media (id text primary key, kind text not null, mime text not null, data text not null, created timestamptz default now())');
     const r = await sql("select v from kv where k = 'state'");
     if (r.rows && r.rows[0]) db = typeof r.rows[0].v === 'string' ? JSON.parse(r.rows[0].v) : r.rows[0].v;
     console.log('Loaded state from Postgres');
@@ -46,7 +47,45 @@ const id = () => crypto.randomBytes(5).toString('hex');
 const token = () => crypto.randomBytes(24).toString('base64url');
 function prune() {
   // deliveries and driver links are permanent: nothing is removed by date
-  db.trash = (db.trash || []).filter(d => d.deletedAt >= Date.now() - 7 * 864e5);
+  const keep = [], gone = [];
+  (db.trash || []).forEach(d => (d.deletedAt >= Date.now() - 7 * 864e5 ? keep : gone).push(d));
+  db.trash = keep;
+  gone.forEach(d => { mediaDel(d.photoId); mediaDel(d.audioId); });
+  if (Date.now() - lastSweep > 36e5) { lastSweep = Date.now(); sweepMedia(); }
+}
+// ---- photo / voice note storage (separate from the main state, loaded lazily)
+let lastSweep = 0;
+const MEDIA_DIR = path.join(path.dirname(DATA), 'media');
+const MID = /^[a-f0-9]{10}$/;
+async function mediaPut(mid, kind, mime, buf) {
+  if (sqlEndpoint) await sql('insert into media (id, kind, mime, data) values ($1,$2,$3,$4)', [mid, kind, mime, buf.toString('base64')]);
+  else { fs.mkdirSync(MEDIA_DIR, { recursive: true }); fs.writeFileSync(path.join(MEDIA_DIR, mid), JSON.stringify({ kind, mime, data: buf.toString('base64'), created: Date.now() })); }
+}
+async function mediaGet(mid) {
+  if (!MID.test(mid || '')) return null;
+  if (sqlEndpoint) { const r = await sql('select mime, data from media where id = $1', [mid]); const x = r.rows && r.rows[0]; return x ? { mime: x.mime, buf: Buffer.from(x.data, 'base64') } : null; }
+  try { const x = JSON.parse(fs.readFileSync(path.join(MEDIA_DIR, mid), 'utf8')); return { mime: x.mime, buf: Buffer.from(x.data, 'base64') }; } catch (e) { return null; }
+}
+function mediaDel(mid) {
+  if (!MID.test(mid || '')) return;
+  if (sqlEndpoint) sql('delete from media where id = $1', [mid]).catch(e => console.error('media del', e.message));
+  else fs.unlink(path.join(MEDIA_DIR, mid), () => {});
+}
+async function sweepMedia() { // remove uploads never attached to a delivery (older than a day)
+  try {
+    const used = new Set(); [].concat(db.deliveries, db.trash || []).forEach(d => { if (d.photoId) used.add(d.photoId); if (d.audioId) used.add(d.audioId); });
+    if (sqlEndpoint) await sql("delete from media where created < now() - interval '1 day' and not (id = any($1::text[]))", [[...used]]);
+    else if (fs.existsSync(MEDIA_DIR)) fs.readdirSync(MEDIA_DIR).forEach(f => { const fp = path.join(MEDIA_DIR, f); if (!used.has(f) && Date.now() - fs.statSync(fp).mtimeMs > 864e5) fs.unlinkSync(fp); });
+  } catch (e) { console.error('sweep', e.message); }
+}
+function raw(req, max) {
+  return new Promise(r => { const c = []; let n = 0;
+    req.on('data', x => { n += x.length; if (n > max) { req.destroy(); r(null); } else c.push(x); });
+    req.on('end', () => r(Buffer.concat(c))); req.on('error', () => r(null)); });
+}
+function sendMedia(res, m) {
+  if (!m) return send(res, 404, { error: 'gone' });
+  res.writeHead(200, { 'content-type': m.mime, 'content-length': m.buf.length, 'cache-control': 'private, max-age=86400' }); res.end(m.buf);
 }
 const clip = (s, n) => String(s || '').trim().slice(0, n);
 
@@ -95,8 +134,13 @@ const server = http.createServer(async (req, res) => {
       const f = findLink(m[1]); if (!f) return send(res, 410, { error: 'expired' });
       const list = db.deliveries.filter(d => d.driverId === f.drv.id)
         .sort((a, b) => ((a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1)) || ((a.seq || 1e9) - (b.seq || 1e9)))
-        .map(({ id, address, customer, phone, notes, status, seq }) => ({ id, address, customer, phone, notes, status, seq }));
+        .map(({ id, address, customer, phone, notes, status, seq, photoId, audioId }) => ({ id, address, customer, phone, notes, status, seq, photoId, audioId }));
       return send(res, 200, { driver: f.drv.name, deliveries: list });
+    }
+    if ((m = /^\/api\/d\/([\w-]{20,})\/media\/([a-f0-9]{10})$/.exec(p)) && req.method === 'GET') {
+      const f = findLink(m[1]); if (!f) return send(res, 410, { error: 'expired' });
+      if (!db.deliveries.some(x => x.driverId === f.drv.id && (x.photoId === m[2] || x.audioId === m[2]))) return send(res, 404, { error: 'gone' });
+      return sendMedia(res, await mediaGet(m[2]));
     }
     if ((m = /^\/api\/d\/([\w-]{20,})\/status$/.exec(p)) && req.method === 'POST') {
       const f = findLink(m[1]); if (!f) return send(res, 410, { error: 'expired' });
@@ -131,6 +175,14 @@ const server = http.createServer(async (req, res) => {
           trash: (db.trash || []).map(({ id, customer, address, phone, deletedAt }) => ({ id, customer, address, phone, deletedAt }))
         });
       }
+      if (p === '/api/media' && req.method === 'POST') {
+        const kind = u.searchParams.get('kind') === 'audio' ? 'audio' : 'photo';
+        const mime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        if (!new RegExp('^' + (kind === 'audio' ? 'audio' : 'image') + '/[\\w.+-]+$').test(mime)) return send(res, 400, { error: 'bad type' });
+        const buf = await raw(req, 1.5e6); if (!buf || !buf.length) return send(res, 413, { error: 'too big' });
+        const mid = id(); await mediaPut(mid, kind, mime, buf); return send(res, 200, { id: mid });
+      }
+      if ((m = /^\/api\/media\/([a-f0-9]{10})$/.exec(p)) && req.method === 'GET') return sendMedia(res, await mediaGet(m[1]));
       const b = req.method === 'POST' ? await body(req) : {};
       if (p === '/api/driver' && req.method === 'POST') {
         const name = clip(b.name, 40); if (!name) return send(res, 400, { error: 'name' });
@@ -145,7 +197,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/delivery' && req.method === 'POST') {
         const address = clip(b.address, 200), customer = clip(b.customer, 80);
         if (!address || !customer) return send(res, 400, { error: 'address and customer needed' });
-        db.deliveries.push({ id: id(), date: t, address, customer, phone: clip(b.phone, 20), notes: clip(b.notes, 300), driverId: null, status: 'pending' });
+        db.deliveries.push({ id: id(), date: t, address, customer, phone: clip(b.phone, 20), notes: clip(b.notes, 300), driverId: null, status: 'pending', photoId: MID.test(b.photoId || '') ? b.photoId : undefined, audioId: MID.test(b.audioId || '') ? b.audioId : undefined });
         save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/delivery/delete' && req.method === 'POST') {
