@@ -10,7 +10,11 @@ header{position:sticky;top:0;background:#111;color:#fff;padding:14px 16px}h1{mar
 .call{background:#2563eb}.nav{background:#0d9488}.ok{background:#16a34a}.no{background:#dc2626}.undo{background:#6b7280}
 .tag{font-size:13px;font-weight:700;text-transform:uppercase}
 button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}button:active,a:active{opacity:.6;transform:scale(.98)}
-</style></head><body><header><h1 id=h>Loading…</h1><div id=sub></div></header><main id=l></main>
+.ph{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin:8px 0;background:#e5e7eb}
+.pl{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin:8px 0;border:0;border-radius:10px;background:#111;color:#fff;font:600 16px system-ui}
+#z{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:9}#z img{max-width:100%;max-height:100%}
+.r>*{display:flex;align-items:center;justify-content:center;min-height:48px}.c .tag{display:flex;align-items:center}
+</style></head><body><header><h1 id=h>Loading…</h1><div id=sub></div></header><main id=l></main><div id=z onclick="this.style.display='none'"><img id=zi></div>
 <script>
 var T=location.pathname.split('/').pop(),L=document.getElementById('l');
 var U=/https?:\/\/[^\s]+/i;
@@ -22,11 +26,14 @@ function draw(){var d=D;h.textContent='Hi '+d.driver;var n=d.deliveries.filter(f
 sub.textContent=n+' to do, '+(d.deliveries.length-n)+' done';
 L.innerHTML=d.deliveries.length?d.deliveries.map(function(x){var p=x.status=='pending';
 return '<div class="c '+x.status+'">'+(x.seq?'<span class=sq>'+x.seq+'</span>':'')+'<span class=b>'+(p?'To do':x.status=='delivered'?'Delivered':'No answer')+'</span><div class=n>'+e(x.customer)+'</div><div class=a>'+e(shown(x.address))+'</div>'+
-(x.notes?'<div class=nt>'+e(x.notes)+'</div>':'')+
+(x.notes?'<div class=nt>'+e(x.notes)+'</div>':'')+(x.photoId?'<img class=ph loading=lazy src="/api/d/'+T+'/media/'+x.photoId+'" onclick="zm(this.src)">':'')+(x.audioId?'<button class=pl onclick="pa(this,\''+x.audioId+'\')">&#9654; Play voice note</button>':'')+
 (p?'<div class=r>'+(x.phone?'<a class=call href="tel:'+e(x.phone)+'">Call</a>':'')+
 '<a class=nav target=_blank rel=noopener href="'+e(nav(x.address))+'">Navigate</a></div>'+
 '<div class=r><button class=ok onclick="s(\''+x.id+'\',\'delivered\')">Delivered</button><button class=no onclick="s(\''+x.id+'\',\'unreachable\')">Couldn\'t reach</button></div>'
 :'<div class=r><span class=tag style="color:#333;flex:2;padding:13px 0;background:none">'+(x.status=='delivered'?'Delivered':'Couldn\'t reach')+'</span><button class=undo onclick="s(\''+x.id+'\',\'pending\')">Undo</button></div>')+'</div>'}).join(''):'<p style="padding:16px">No deliveries yet.</p>'}
+function zm(u){zi.src=u;z.style.display='flex'}
+var AUD=null;function pa(b,i){if(AUD){AUD.pause();AUD=null;if(b.dataset.on){b.dataset.on='';b.innerHTML='&#9654; Play voice note';return}}
+document.querySelectorAll('.pl').forEach(function(x){x.dataset.on='';x.innerHTML='&#9654; Play voice note'});AUD=new Audio('/api/d/'+T+'/media/'+i);b.dataset.on=1;b.innerHTML='&#9632; Stop';AUD.onended=function(){b.dataset.on='';b.innerHTML='&#9654; Play voice note'};AUD.play().catch(function(){b.dataset.on='';b.innerHTML='&#9654; Play voice note'})}
 function s(i,st){D.deliveries.forEach(function(x){if(x.id==i)x.status=st});draw();pd++;var f=function(){pd--;load()};fetch('/api/d/'+T+'/status',{method:'POST',body:JSON.stringify({id:i,status:st})}).then(f,f)}
 load();setInterval(function(){if(!document.hidden)load()},60000);
 </script></body></html>
