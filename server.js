@@ -64,6 +64,9 @@ function prune() {
 let lastSweep = 0;
 const MEDIA_DIR = path.join(path.dirname(DATA), 'media');
 const MID = /^[a-f0-9]{10}$/;
+// What a phone actually sends for a photo or a voice note. SVG is deliberately absent.
+const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/avif']);
+const AUDIO_TYPES = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-m4a', 'audio/aac', 'audio/3gpp']);
 async function mediaPut(mid, kind, mime, buf) {
   if (sqlEndpoint) await sql('insert into media (id, kind, mime, data) values ($1,$2,$3,$4)', [mid, kind, mime, buf.toString('base64')]);
   else { fs.mkdirSync(MEDIA_DIR, { recursive: true }); fs.writeFileSync(path.join(MEDIA_DIR, mid), JSON.stringify({ kind, mime, data: buf.toString('base64'), created: Date.now() })); }
@@ -92,7 +95,8 @@ function raw(req, max) {
 }
 function sendMedia(res, m) {
   if (!m) return send(res, 404, { error: 'gone' });
-  res.writeHead(200, { 'content-type': m.mime, 'content-length': m.buf.length, 'cache-control': 'private, max-age=86400' }); res.end(m.buf);
+  res.writeHead(200, { 'content-type': m.mime, 'content-length': m.buf.length, 'cache-control': 'private, max-age=86400',
+    'x-content-type-options': 'nosniff', 'content-disposition': 'inline' }); res.end(m.buf);
 }
 const clip = (s, n) => String(s || '').trim().slice(0, n);
 
@@ -110,7 +114,7 @@ function body(req) {
   });
 }
 function send(res, code, obj, type) {
-  res.writeHead(code, { 'content-type': type || 'application/json', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' });
+  res.writeHead(code, { 'content-type': type || 'application/json', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' });
   res.end(typeof obj === 'string' ? obj : JSON.stringify(obj));
 }
 function stats(driverId) {
@@ -196,7 +200,9 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/media' && req.method === 'POST') {
         const kind = u.searchParams.get('kind') === 'audio' ? 'audio' : 'photo';
         const mime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-        if (!new RegExp('^' + (kind === 'audio' ? 'audio' : 'image') + '/[\\w.+-]+$').test(mime)) return send(res, 400, { error: 'bad type' });
+        // A named list, not "anything image/*": image/svg+xml is a document that can
+        // carry script, and it would run on this origin when the photo link is opened.
+        if (!(kind === 'audio' ? AUDIO_TYPES : PHOTO_TYPES).has(mime)) return send(res, 400, { error: 'bad type' });
         const buf = await raw(req, 1.5e6); if (!buf || !buf.length) return send(res, 413, { error: 'too big' });
         const mid = id(); await mediaPut(mid, kind, mime, buf); return send(res, 200, { id: mid });
       }
