@@ -23,6 +23,7 @@ function shown(a){return U.test(a)?(a.replace(U,'').trim()||'Map pin (tap Naviga
 function e(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function ts(ms){return new Date(ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false})}
 function born(x){return x.createdAt||0}
+function sd(iso){var p=iso.split('-');return new Date(Date.UTC(+p[0],+p[1]-1,+p[2])).toLocaleDateString('en-IN',{timeZone:'UTC',day:'numeric',month:'short'})}
 function lab(st){return st=='delivered'?'Delivered':st=='unreachable'?'No answer':''}
 var D,OLDER=[],oldLoaded=false,pd=0;
 function net(b){var n=document.getElementById('net');if(!b){n.style.display='none';return}n.style.display='block';
@@ -40,7 +41,7 @@ return '<div class="c '+x.status+'">'+(x.seq?'<span class=sq>'+x.seq+'</span>':'
 '<a class=nav target=_blank rel=noopener href="'+e(nav(x.address))+'">Navigate</a></div>'+
 '<div class=r><button class=ok onclick="s(\''+x.id+'\',\'delivered\')">Delivered</button><button class=no onclick="s(\''+x.id+'\',\'unreachable\')">Couldn\'t reach</button></div>'
 :'<div class=r><span class=tag style="color:#333;flex:2;padding:13px 0;background:none">'+w+'</span><button class=undo onclick="s(\''+x.id+'\',\'pending\')">Undo</button></div>')+
-'<div style="font-size:12px;color:#6b7280;margin-top:8px">'+(born(x)?'Added '+ts(born(x)):'')+'</div></div>'}).join('');
+'<div style="font-size:12px;color:#6b7280;margin-top:8px">'+(born(x)?'Added '+ts(born(x)):(x.date?'Added '+sd(x.date):''))+'</div></div>'}).join('');
 if(!oldLoaded&&d.olderCount>0)cards+='<button class=pl onclick="more()">Show '+d.olderCount+' older</button>';
 L.innerHTML=cards||'<p style="padding:16px">No deliveries yet.</p>'}
 function zm(u){zi.src=u;z.style.display='flex'}

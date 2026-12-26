@@ -144,7 +144,7 @@ const server = http.createServer(async (req, res) => {
       const list = mine.filter(d => inWindow(d, cut) !== older) // older=1 asks for the finished ones that have aged out
         .sort((a, b) => older ? ((b.at || 0) - (a.at || 0))
           : (((a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1)) || ((a.seq || 1e9) - (b.seq || 1e9))))
-        .map(({ id, address, customer, phone, notes, status, seq, photoId, audioId, createdAt, at }) => ({ id, address, customer, phone, notes, status, seq, photoId, audioId, createdAt, at }));
+        .map(({ id, address, customer, phone, notes, status, seq, photoId, audioId, createdAt, at, date }) => ({ id, address, customer, phone, notes, status, seq, photoId, audioId, createdAt, at, date }));
       return send(res, 200, { driver: f.drv.name, deliveries: list, olderCount: mine.filter(d => !inWindow(d, cut)).length, windowHours: WINDOW_MS / 36e5 });
     }
     if ((m = /^\/api\/d\/([\w-]{20,})\/media\/([a-f0-9]{10})$/.exec(p)) && req.method === 'GET') {
