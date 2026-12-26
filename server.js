@@ -47,7 +47,15 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(ne
 // it just moves behind the "older" view. Deliveries still to do never age out.
 const WINDOW_MS = Math.max(1, Number(process.env.ACTIVE_HOURS || 24)) * 36e5;
 const BUILD = '2026-12-26';
-const born = d => d.createdAt || (d.date ? Date.parse(d.date + 'T00:00:00+05:30') : 0); // old rows only carry an IST date
+// The zone's offset right now, in minutes, so an old row's date is read as midnight
+// where the app writes dates: TZ_NAME can be set to something other than IST.
+const TZ_OFFSET_MIN = (() => {
+  const now = new Date();
+  const asZone = new Date(now.toLocaleString('en-US', { timeZone: TZ }));
+  const asUtc = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
+  return Math.round((asZone - asUtc) / 60000);
+})();
+const born = d => d.createdAt || (d.date ? Date.parse(d.date + 'T00:00:00Z') - TZ_OFFSET_MIN * 60000 : 0); // old rows only carry a date
 const touched = d => Math.max(born(d), d.at || 0);
 const inWindow = (d, cut) => !!(d.status === 'pending' || touched(d) >= cut); // still to do never ages out, picked up or not
 const id = () => crypto.randomBytes(5).toString('hex');
