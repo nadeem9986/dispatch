@@ -1,7 +1,7 @@
 <!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Dispatch</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:16px/1.35 system-ui,sans-serif;background:#f3f4f6;color:#111;padding-bottom:40px}
-h1{margin:0;padding:14px 16px;background:#111;color:#fff;font-size:20px}h2{margin:18px 12px 6px;font-size:16px;text-transform:uppercase;letter-spacing:.04em;color:#555}
+h1{margin:0;padding:14px 16px;background:#111;color:#fff;font-size:20px;display:flex;align-items:center;justify-content:space-between;gap:8px}h2{margin:18px 12px 6px;font-size:16px;text-transform:uppercase;letter-spacing:.04em;color:#555}
 .b{background:#fff;margin:0 12px;padding:12px;border-radius:12px}input,textarea,select{width:100%;padding:11px;margin:4px 0;font:16px system-ui;border:1px solid #ccc;border-radius:8px}
 button{padding:11px 14px;border:0;border-radius:8px;background:#111;color:#fff;font:600 15px system-ui}button.g{background:#16a34a}button.x{background:none;color:#b91c1c;padding:4px 8px}button.s{background:#e5e7eb;color:#111}
 .d{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #eee}.d:first-child{border-top:0}.f{flex:1;min-width:0}.m{font-size:13px;color:#666}
@@ -17,7 +17,7 @@ input,textarea,select{display:block}input[hidden]{display:none}.row{display:flex
 .mr{display:flex;gap:8px;margin:6px 0 10px}.mr button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px}.mr button.rec{background:#dc2626}
 .pv{display:flex;align-items:center;gap:10px;margin:0 0 10px}.pv img{width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none}.pv .f{font-size:14px;color:#444}.pv button{flex:none}
 .ic{font-size:12px;color:#444;background:#f3f4f6;border-radius:99px;padding:2px 8px;margin:0 4px 0 0;display:inline-block}
-</style></head><body><h1>Dispatch</h1><div id=net style="display:none;margin:10px 12px;padding:10px 12px;border-radius:10px;background:#fecaca;color:#7f1d1d;font-size:14px"></div>
+</style></head><body><h1><span>Dispatch</span><button onclick="so()" style="background:#333;padding:7px 12px;font-size:14px">Sign out</button></h1><div id=net style="display:none;margin:10px 12px;padding:10px 12px;border-radius:10px;background:#fecaca;color:#7f1d1d;font-size:14px"></div>
 <h2>Drivers</h2><div class=b><div id=dr></div><div class=row><input id=dn placeholder="New driver name"><button onclick="addD()">Add</button></div></div>
 <h2>Add delivery</h2><div class=b><input id=cu placeholder="Customer name"><input id=ph type=tel placeholder="Customer phone"><input id=ad placeholder="Address, Maps link or plus code"><textarea id=nt rows=2 placeholder="Notes (optional)"></textarea>
 <div class=mr><button class=s onclick="$('pc').click()">Photo</button><button class=s id=vb onclick="vt()">Voice note</button></div><div id=mp></div>
@@ -31,6 +31,7 @@ var sel=[],op={},S={drivers:[],deliveries:[],trash:[],cutoff:0,olderCount:0},$=f
 var OLD=[],oldLoaded=false,showOldU=false,showOldD={};
 function e(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function api(p,b){return fetch('/api/'+p,{method:b?'POST':'GET',body:b?JSON.stringify(b):undefined}).then(function(r){if(r.status===401)location.reload();if(!r.ok)throw new Error('http '+r.status);return r.json()})}
+function so(){fetch('/logout',{method:'POST'}).then(function(){location.href='/'},function(){alert('Could not sign out. Check your connection and try again.')})}
 var ver=0,pend=0;
 function net(b){$('net').style.display=b?'block':'none';if(b)$('net').innerHTML='No connection to the server. What you see may be out of date. Retrying every 30 seconds. <a class=dx style="display:inline;color:#7f1d1d" onclick="load()">Retry now</a>'}
 function load(){var v=ver;return api('state').then(function(s){if(v!==ver||pend)return;S=s;S.deliveries=(s.deliveries||[]).concat(OLD);net(false);render()},function(){net(true)})}
