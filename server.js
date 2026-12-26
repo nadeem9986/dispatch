@@ -256,7 +256,9 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/driver/delete' && req.method === 'POST') {
         db.drivers = db.drivers.filter(d => d.id !== b.id);
         db.links = db.links.filter(l => l.driverId !== b.id);
-        db.deliveries.forEach(d => { if (d.driverId === b.id && d.status === 'pending') d.driverId = null; });
+        // Every stop goes back to unassigned, delivered ones included: a stop still
+        // pointing at a driver who is gone is drawn under nobody and looks lost.
+        db.deliveries.forEach(d => { if (d.driverId === b.id) { d.driverId = null; delete d.seq; } });
         save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/delivery' && req.method === 'POST') {
