@@ -101,6 +101,28 @@ function sendMedia(res, m) {
 }
 const clip = (s, n) => String(s || '').trim().slice(0, n);
 
+// Login attempts per caller, so a short admin key cannot be guessed by trying it
+// thousands of times. Ten misses in fifteen minutes and that caller waits.
+const TRIES = new Map(); // caller -> { count, first }
+const TRY_LIMIT = 10, TRY_WINDOW = 15 * 60 * 1000;
+function callerOf(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+function tooManyTries(caller) {
+  const now = Date.now();
+  const entry = TRIES.get(caller);
+  if (!entry || now - entry.first > TRY_WINDOW) { TRIES.delete(caller); return false; }
+  return entry.count >= TRY_LIMIT;
+}
+function noteTry(caller, ok) {
+  const now = Date.now();
+  if (ok) { TRIES.delete(caller); return; }
+  const entry = TRIES.get(caller);
+  if (!entry || now - entry.first > TRY_WINDOW) TRIES.set(caller, { count: 1, first: now });
+  else entry.count += 1;
+}
+
 function authed(req) {
   if (!ADMIN_KEY) return true;
   const m = /(?:^|; )ak=([^;]+)/.exec(req.headers.cookie || '');
@@ -173,8 +195,12 @@ const server = http.createServer(async (req, res) => {
     }
     // ---- admin
     if (p === '/login' && req.method === 'POST') {
+      const caller = callerOf(req);
+      if (ADMIN_KEY && tooManyTries(caller)) return send(res, 429, { error: 'too many tries, wait a few minutes' });
       const b = await body(req);
-      if (ADMIN_KEY && String(b.key || '').replace(/\s+/g, '') === ADMIN_KEY) {
+      const right = ADMIN_KEY && String(b.key || '').replace(/\s+/g, '') === ADMIN_KEY;
+      noteTry(caller, right);
+      if (right) {
         const session = { token: token(), created: Date.now() };
         db.sessions = (db.sessions || []).filter(s => s.created > Date.now() - 30 * 864e5);
         db.sessions.push(session); save();
