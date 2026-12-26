@@ -214,6 +214,16 @@ const server = http.createServer(async (req, res) => {
       }
       return send(res, 401, { error: 'wrong key' });
     }
+    if (p === '/logout' && req.method === 'POST') {
+      // Drop this session from the server as well as the browser: clearing only the
+      // cookie would leave a working token behind for anyone who kept a copy of it.
+      const ck = /(?:^|; )ak=([^;]+)/.exec(req.headers.cookie || '');
+      let given = '';
+      if (ck) { try { given = decodeURIComponent(ck[1]); } catch (e) { given = ''; } }
+      if (given) { db.sessions = (db.sessions || []).filter(s => s.token !== given); save(); }
+      res.writeHead(200, { 'set-cookie': 'ak=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0; Secure', 'content-type': 'application/json' });
+      return res.end('{"ok":true}');
+    }
     if (p === '/' || p === '/admin') {
       if (!authed(req)) return send(res, 200, fs.readFileSync(path.join(PUB, 'login.html'), 'utf8'), 'text/html; charset=utf-8');
       return send(res, 200, fs.readFileSync(path.join(PUB, 'admin.html'), 'utf8'), 'text/html; charset=utf-8');
