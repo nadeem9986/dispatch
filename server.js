@@ -58,7 +58,7 @@ function prune() {
   (db.trash || []).forEach(d => (d.deletedAt >= Date.now() - 7 * 864e5 ? keep : gone).push(d));
   db.trash = keep;
   gone.forEach(d => { mediaDel(d.photoId); mediaDel(d.audioId); });
-  if (db.sessions) db.sessions = db.sessions.filter(s => s.created > Date.now() - 30 * 864e5);
+  if (db.sessions) db.sessions = db.sessions.filter(s => s.created > Date.now() - SESSION_MS);
   if (Date.now() - lastSweep > 36e5) { lastSweep = Date.now(); sweepMedia(); }
 }
 // ---- photo / voice note storage (separate from the main state, loaded lazily)
@@ -123,6 +123,9 @@ function noteTry(caller, ok) {
   else entry.count += 1;
 }
 
+// The cookie's Max-Age, and the session's own life: a session the browser has
+// already dropped must not still open the admin page.
+const SESSION_MS = 30 * 864e5;
 function authed(req) {
   if (!ADMIN_KEY) return true;
   const m = /(?:^|; )ak=([^;]+)/.exec(req.headers.cookie || '');
@@ -131,7 +134,9 @@ function authed(req) {
   try { given = Buffer.from(decodeURIComponent(m[1])); } catch (e) { return false; }
   // The cookie holds a session token, not the admin key: a leaked cookie is one
   // session to drop, not the password to the whole app.
+  const fresh = Date.now() - SESSION_MS;
   return (db.sessions || []).some(s => {
+    if (!(s.created > fresh)) return false; // outlived its cookie; nobody has pruned it yet
     const held = Buffer.from(s.token);
     return held.length === given.length && crypto.timingSafeEqual(held, given);
   });
@@ -202,7 +207,7 @@ const server = http.createServer(async (req, res) => {
       noteTry(caller, right);
       if (right) {
         const session = { token: token(), created: Date.now() };
-        db.sessions = (db.sessions || []).filter(s => s.created > Date.now() - 30 * 864e5);
+        db.sessions = (db.sessions || []).filter(s => s.created > Date.now() - SESSION_MS);
         db.sessions.push(session); save();
         res.writeHead(200, { 'set-cookie': 'ak=' + encodeURIComponent(session.token) + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000; Secure', 'content-type': 'application/json' });
         return res.end('{"ok":true}');
