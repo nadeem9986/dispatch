@@ -43,6 +43,13 @@ async function flush() {
 }
 function save() { dirty = true; flush(); }
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date()); // YYYY-MM-DD
+// How long a finished delivery stays in the active lists. Nothing is deleted when it ages out;
+// it just moves behind the "older" view. Deliveries still to do never age out.
+const WINDOW_MS = Math.max(1, Number(process.env.ACTIVE_HOURS || 24)) * 36e5;
+const BUILD = '2026-12-26';
+const born = d => d.createdAt || (d.date ? Date.parse(d.date + 'T00:00:00+05:30') : 0); // old rows only carry an IST date
+const touched = d => Math.max(born(d), d.at || 0);
+const inWindow = (d, cut) => !!((d.status === 'pending' && d.driverId) || touched(d) >= cut); // still to do never ages out
 const id = () => crypto.randomBytes(5).toString('hex');
 const token = () => crypto.randomBytes(24).toString('base64url');
 function prune() {
@@ -122,7 +129,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
   try {
-    if (p === '/healthz') return send(res, 200, 'ok', 'text/plain');
+    if (p === '/healthz') return send(res, 200, 'ok ' + BUILD, 'text/plain');
     // ---- driver (no login, token only)
     let m;
     if ((m = /^\/d\/([\w-]{20,})$/.exec(p)) && req.method === 'GET') {
@@ -132,10 +139,13 @@ const server = http.createServer(async (req, res) => {
     }
     if ((m = /^\/api\/d\/([\w-]{20,})$/.exec(p)) && req.method === 'GET') {
       const f = findLink(m[1]); if (!f) return send(res, 410, { error: 'expired' });
-      const list = db.deliveries.filter(d => d.driverId === f.drv.id)
-        .sort((a, b) => ((a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1)) || ((a.seq || 1e9) - (b.seq || 1e9)))
-        .map(({ id, address, customer, phone, notes, status, seq, photoId, audioId }) => ({ id, address, customer, phone, notes, status, seq, photoId, audioId }));
-      return send(res, 200, { driver: f.drv.name, deliveries: list });
+      const cut = Date.now() - WINDOW_MS, older = u.searchParams.get('older') === '1';
+      const mine = db.deliveries.filter(d => d.driverId === f.drv.id);
+      const list = mine.filter(d => inWindow(d, cut) !== older) // older=1 asks for the finished ones that have aged out
+        .sort((a, b) => older ? ((b.at || 0) - (a.at || 0))
+          : (((a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1)) || ((a.seq || 1e9) - (b.seq || 1e9))))
+        .map(({ id, address, customer, phone, notes, status, seq, photoId, audioId, createdAt, at }) => ({ id, address, customer, phone, notes, status, seq, photoId, audioId, createdAt, at }));
+      return send(res, 200, { driver: f.drv.name, deliveries: list, olderCount: mine.filter(d => !inWindow(d, cut)).length, windowHours: WINDOW_MS / 36e5 });
     }
     if ((m = /^\/api\/d\/([\w-]{20,})\/media\/([a-f0-9]{10})$/.exec(p)) && req.method === 'GET') {
       const f = findLink(m[1]); if (!f) return send(res, 410, { error: 'expired' });
@@ -168,12 +178,20 @@ const server = http.createServer(async (req, res) => {
       prune();
       const t = today();
       if (p === '/api/state' && req.method === 'GET') {
+        const cut = Date.now() - WINDOW_MS, live = db.deliveries.filter(d => inWindow(d, cut));
         return send(res, 200, {
-          date: t,
-          drivers: db.drivers.map(d => ({ ...d, ...stats(d.id), link: (db.links.find(l => l.driverId === d.id) || {}).token || null })),
-          deliveries: db.deliveries,
+          cutoff: cut,
+          windowHours: WINDOW_MS / 36e5,
+          drivers: db.drivers.map(d => ({ ...d, ...stats(d.id), link: (db.links.find(l => l.driverId === d.id) || {}).token || null,
+            older: db.deliveries.filter(x => x.driverId === d.id && !inWindow(x, cut)).length })),
+          deliveries: live,
+          olderCount: db.deliveries.length - live.length,
           trash: (db.trash || []).map(({ id, customer, address, phone, deletedAt }) => ({ id, customer, address, phone, deletedAt }))
         });
+      }
+      if (p === '/api/older' && req.method === 'GET') { // everything that has aged out of the lists, on demand
+        const cut = Date.now() - WINDOW_MS;
+        return send(res, 200, { cutoff: cut, deliveries: db.deliveries.filter(d => !inWindow(d, cut)) });
       }
       if (p === '/api/media' && req.method === 'POST') {
         const kind = u.searchParams.get('kind') === 'audio' ? 'audio' : 'photo';
@@ -197,7 +215,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/delivery' && req.method === 'POST') {
         const address = clip(b.address, 200), customer = clip(b.customer, 80);
         if (!address || !customer) return send(res, 400, { error: 'address and customer needed' });
-        db.deliveries.push({ id: id(), date: t, address, customer, phone: clip(b.phone, 20), notes: clip(b.notes, 300), driverId: null, status: 'pending', photoId: MID.test(b.photoId || '') ? b.photoId : undefined, audioId: MID.test(b.audioId || '') ? b.audioId : undefined });
+        db.deliveries.push({ id: id(), date: t, createdAt: Date.now(), address, customer, phone: clip(b.phone, 20), notes: clip(b.notes, 300), driverId: null, status: 'pending', photoId: MID.test(b.photoId || '') ? b.photoId : undefined, audioId: MID.test(b.audioId || '') ? b.audioId : undefined });
         save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/delivery/delete' && req.method === 'POST') {
@@ -209,21 +227,31 @@ const server = http.createServer(async (req, res) => {
         db.trash = db.trash || [];
         const i = db.trash.findIndex(d => d.id === b.id);
         if (i < 0) return send(res, 404, { error: 'not found' });
-        const d = db.trash.splice(i, 1)[0]; delete d.deletedAt; delete d.seq;
-        d.driverId = null; d.status = 'pending'; d.date = t;
+        const d = db.trash.splice(i, 1)[0]; delete d.deletedAt;
+        // comes back exactly as it went in: same status, and its driver and stop number if that driver still exists
+        if (d.driverId && !db.drivers.some(x => x.id === d.driverId)) { d.driverId = null; delete d.seq; }
+        if (!d.createdAt) d.createdAt = born(d);
         db.deliveries.push(d); save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/assign' && req.method === 'POST') {
         const drv = db.drivers.find(d => d.id === b.driverId);
         if (!drv || !Array.isArray(b.ids)) return send(res, 400, { error: 'bad' });
-        const ids = new Set(b.ids), ord = {}; b.ids.forEach((x, i) => { ord[x] = i + 1; });
-        db.deliveries.forEach(d => { if (ids.has(d.id)) { d.driverId = drv.id; d.seq = ord[d.id]; if (d.status !== 'pending' && b.reset) d.status = 'pending'; } });
+        let next = 1; // stop numbers continue from the highest this driver already has, so batches never collide
+        db.deliveries.forEach(d => { if (d.driverId === drv.id && d.seq >= next) next = d.seq + 1; });
+        b.ids.forEach(x => {
+          const d = db.deliveries.find(y => y.id === x); if (!d) return;
+          const keep = d.driverId === drv.id && d.seq; // already this driver's stop: leave its number alone
+          d.driverId = drv.id;
+          if (!keep) d.seq = next++;
+          if (d.status !== 'pending' && b.reset) d.status = 'pending';
+        });
         let l = db.links.find(x => x.driverId === drv.id);
         if (!l) { l = { token: token(), driverId: drv.id, date: t }; db.links.push(l); }
         save(); return send(res, 200, { token: l.token });
       }
       if (p === '/api/unassign' && req.method === 'POST') {
-        const d = db.deliveries.find(x => x.id === b.id); if (d) { d.driverId = null; d.status = 'pending'; save(); }
+        const d = db.deliveries.find(x => x.id === b.id);
+        if (d) { d.driverId = null; delete d.seq; save(); } // status is kept: a delivered one stays delivered
         return send(res, 200, { ok: true });
       }
       if (p === '/api/newlink' && req.method === 'POST') { // revoke old link, make a fresh one

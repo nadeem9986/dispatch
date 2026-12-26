@@ -11,6 +11,10 @@ Tiny delivery manager for a small fleet (7-8 drivers). One Node file, zero depen
 
 Each driver has one permanent link, created once and reused on every assign. It stops working only if the driver is removed or the admin taps "New link". Deliveries are permanent too: they stay assigned until the admin changes them, nothing is removed by date. Deleted deliveries sit in "Recently deleted" for 7 days. The admin page is protected by `ADMIN_KEY`.
 
+Stop numbers continue from the highest number a driver already has, so assigning a second batch does not restart at 1. Every delivery shows when it was added and when its status last changed, in IST. Unassigning a delivered delivery keeps it delivered, and restoring a deleted one brings it back with its status, driver and stop number intact.
+
+Lists stay short by themselves. A delivery still to do never ages out, but a finished one drops out of the driver's list and out of the unassigned list after `ACTIVE_HOURS` (24 by default) and moves behind a "Show older" link. Nothing is deleted by time: the old rows are still there, one tap away, and the per-driver counts stay cumulative.
+
 ## Run
 ```
 ADMIN_KEY=choose-a-long-key node server.js
@@ -24,6 +28,7 @@ Open http://localhost:3000/. Needs Node 18+. No packages to install.
 | `PORT` | Port | 3000 |
 | `TZ_NAME` | Timezone for dates shown in the app | Asia/Kolkata |
 | `DATA_FILE` | JSON file path, used only when `DATABASE_URL` is unset | ./data.json |
+| `ACTIVE_HOURS` | How long a finished delivery stays in the active lists. Older ones move behind a "Show older" link; nothing is deleted | 24 |
 
 Use HTTPS in production (the admin cookie is `Secure`).
 

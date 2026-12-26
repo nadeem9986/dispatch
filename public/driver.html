@@ -14,26 +14,38 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}butto
 .pl{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin:8px 0;border:0;border-radius:10px;background:#111;color:#fff;font:600 16px system-ui}
 #z{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:9}#z img{max-width:100%;max-height:100%}
 .r>*{display:flex;align-items:center;justify-content:center;min-height:48px}.c .tag{display:flex;align-items:center}
-</style></head><body><header><h1 id=h>Loading…</h1><div id=sub></div></header><main id=l></main><div id=z onclick="this.style.display='none'"><img id=zi></div>
+</style></head><body><header><h1 id=h>Loading…</h1><div id=sub></div></header><div id=net style="display:none;margin:12px;padding:12px;border-radius:10px;background:#fecaca;color:#7f1d1d;font-size:15px"></div><main id=l></main><div id=z onclick="this.style.display='none'"><img id=zi></div>
 <script>
-var T=location.pathname.split('/').pop(),L=document.getElementById('l');
+var T=location.pathname.split('/').pop(),L=document.getElementById('l'),h=document.getElementById('h'),sub=document.getElementById('sub'),zi=document.getElementById('zi'),z=document.getElementById('z');
 var U=/https?:\/\/[^\s]+/i;
 function nav(a){var m=U.exec(a);return m?m[0]:'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(a)}
 function shown(a){return U.test(a)?(a.replace(U,'').trim()||'Map pin (tap Navigate)'):a}
 function e(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-var D,pd=0;function load(){if(pd)return;fetch('/api/d/'+T).then(function(r){if(r.status==410)return location.reload();return r.json()}).then(function(d){if(!d||pd)return;D=d;draw()})}
-function draw(){var d=D;h.textContent='Hi '+d.driver;var n=d.deliveries.filter(function(x){return x.status=='pending'}).length;
+function ts(ms){return new Date(ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false})}
+function born(x){return x.createdAt||0}
+function lab(st){return st=='delivered'?'Delivered':st=='unreachable'?'No answer':''}
+var D,OLDER=[],oldLoaded=false,pd=0;
+function net(b){var n=document.getElementById('net');if(!b){n.style.display='none';return}n.style.display='block';
+if(!D)h.textContent='No connection';
+n.innerHTML=D?'No connection. This is the list from a moment ago, retrying.':'Could not load your deliveries. <button onclick="load()" style="margin-top:8px;padding:9px 14px;border:0;border-radius:8px;background:#111;color:#fff;font:600 15px system-ui">Try again</button>'}
+function load(){if(pd)return;fetch('/api/d/'+T).then(function(r){if(r.status==410)return location.reload();if(!r.ok)throw 0;return r.json()}).then(function(d){if(!d||pd)return;D=d;if(oldLoaded)D.deliveries=D.deliveries.concat(OLDER);net(false);draw()},function(){net(true)})}
+function more(){fetch('/api/d/'+T+'?older=1').then(function(r){return r.json()}).then(function(d){OLDER=d.deliveries||[];oldLoaded=true;D.deliveries=D.deliveries.concat(OLDER);draw()},function(){net(true)})}
+function draw(){var d=D;h.textContent='Hi '+d.driver;
+var n=d.deliveries.filter(function(x){return x.status=='pending'}).length;
 sub.textContent=n+' to do, '+(d.deliveries.length-n)+' done';
-L.innerHTML=d.deliveries.length?d.deliveries.map(function(x){var p=x.status=='pending';
-return '<div class="c '+x.status+'">'+(x.seq?'<span class=sq>'+x.seq+'</span>':'')+'<span class=b>'+(p?'To do':x.status=='delivered'?'Delivered':'No answer')+'</span><div class=n>'+e(x.customer)+'</div><div class=a>'+e(shown(x.address))+'</div>'+
+var cards=d.deliveries.map(function(x){var p=x.status=='pending',w=x.at?lab(x.status)+' '+ts(x.at):lab(x.status);
+return '<div class="c '+x.status+'">'+(x.seq?'<span class=sq>'+x.seq+'</span>':'')+'<span class=b>'+(p?'To do':lab(x.status))+'</span><div class=n>'+e(x.customer)+'</div><div class=a>'+e(shown(x.address))+'</div>'+
 (x.notes?'<div class=nt>'+e(x.notes)+'</div>':'')+(x.photoId?'<img class=ph loading=lazy src="/api/d/'+T+'/media/'+x.photoId+'" onclick="zm(this.src)">':'')+(x.audioId?'<button class=pl onclick="pa(this,\''+x.audioId+'\')">&#9654; Play voice note</button>':'')+
 (p?'<div class=r>'+(x.phone?'<a class=call href="tel:'+e(x.phone)+'">Call</a>':'')+
 '<a class=nav target=_blank rel=noopener href="'+e(nav(x.address))+'">Navigate</a></div>'+
 '<div class=r><button class=ok onclick="s(\''+x.id+'\',\'delivered\')">Delivered</button><button class=no onclick="s(\''+x.id+'\',\'unreachable\')">Couldn\'t reach</button></div>'
-:'<div class=r><span class=tag style="color:#333;flex:2;padding:13px 0;background:none">'+(x.status=='delivered'?'Delivered':'Couldn\'t reach')+'</span><button class=undo onclick="s(\''+x.id+'\',\'pending\')">Undo</button></div>')+'</div>'}).join(''):'<p style="padding:16px">No deliveries yet.</p>'}
+:'<div class=r><span class=tag style="color:#333;flex:2;padding:13px 0;background:none">'+w+'</span><button class=undo onclick="s(\''+x.id+'\',\'pending\')">Undo</button></div>')+
+'<div style="font-size:12px;color:#6b7280;margin-top:8px">'+(born(x)?'Added '+ts(born(x)):'')+'</div></div>'}).join('');
+if(!oldLoaded&&d.olderCount>0)cards+='<button class=pl onclick="more()">Show '+d.olderCount+' older</button>';
+L.innerHTML=cards||'<p style="padding:16px">No deliveries yet.</p>'}
 function zm(u){zi.src=u;z.style.display='flex'}
 var AUD=null;function pa(b,i){if(AUD){AUD.pause();AUD=null;if(b.dataset.on){b.dataset.on='';b.innerHTML='&#9654; Play voice note';return}}
 document.querySelectorAll('.pl').forEach(function(x){x.dataset.on='';x.innerHTML='&#9654; Play voice note'});AUD=new Audio('/api/d/'+T+'/media/'+i);b.dataset.on=1;b.innerHTML='&#9632; Stop';AUD.onended=function(){b.dataset.on='';b.innerHTML='&#9654; Play voice note'};AUD.play().catch(function(){b.dataset.on='';b.innerHTML='&#9654; Play voice note'})}
-function s(i,st){D.deliveries.forEach(function(x){if(x.id==i)x.status=st});draw();pd++;var f=function(){pd--;load()};fetch('/api/d/'+T+'/status',{method:'POST',body:JSON.stringify({id:i,status:st})}).then(f,f)}
+function s(i,st){D.deliveries.forEach(function(x){if(x.id==i){x.status=st;x.at=Date.now()}});draw();pd++;var f=function(){pd--;load()};fetch('/api/d/'+T+'/status',{method:'POST',body:JSON.stringify({id:i,status:st})}).then(f,f)}
 load();setInterval(function(){if(!document.hidden)load()},60000);
 </script></body></html>
