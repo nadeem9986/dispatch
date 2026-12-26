@@ -49,7 +49,7 @@ const WINDOW_MS = Math.max(1, Number(process.env.ACTIVE_HOURS || 24)) * 36e5;
 const BUILD = '2026-12-26';
 const born = d => d.createdAt || (d.date ? Date.parse(d.date + 'T00:00:00+05:30') : 0); // old rows only carry an IST date
 const touched = d => Math.max(born(d), d.at || 0);
-const inWindow = (d, cut) => !!((d.status === 'pending' && d.driverId) || touched(d) >= cut); // still to do never ages out
+const inWindow = (d, cut) => !!(d.status === 'pending' || touched(d) >= cut); // still to do never ages out, picked up or not
 const id = () => crypto.randomBytes(5).toString('hex');
 const token = () => crypto.randomBytes(24).toString('base64url');
 function prune() {
