@@ -6,7 +6,7 @@ const TZ = process.env.TZ_NAME || 'Asia/Kolkata';
 const DATA = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 const PUB = path.join(__dirname, 'public');
 
-let db = { drivers: [], deliveries: [], links: [] };
+let db = { drivers: [], deliveries: [], links: [], sessions: [] };
 // Storage: Postgres (Neon SQL-over-HTTP, no dependencies) when DATABASE_URL is set, else a JSON file.
 const DB_URL = process.env.DATABASE_URL || '';
 let sqlEndpoint = '';
@@ -58,6 +58,7 @@ function prune() {
   (db.trash || []).forEach(d => (d.deletedAt >= Date.now() - 7 * 864e5 ? keep : gone).push(d));
   db.trash = keep;
   gone.forEach(d => { mediaDel(d.photoId); mediaDel(d.audioId); });
+  if (db.sessions) db.sessions = db.sessions.filter(s => s.created > Date.now() - 30 * 864e5);
   if (Date.now() - lastSweep > 36e5) { lastSweep = Date.now(); sweepMedia(); }
 }
 // ---- photo / voice note storage (separate from the main state, loaded lazily)
@@ -104,8 +105,14 @@ function authed(req) {
   if (!ADMIN_KEY) return true;
   const m = /(?:^|; )ak=([^;]+)/.exec(req.headers.cookie || '');
   if (!m) return false;
-  const a = Buffer.from(decodeURIComponent(m[1])), b = Buffer.from(ADMIN_KEY);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  let given;
+  try { given = Buffer.from(decodeURIComponent(m[1])); } catch (e) { return false; }
+  // The cookie holds a session token, not the admin key: a leaked cookie is one
+  // session to drop, not the password to the whole app.
+  return (db.sessions || []).some(s => {
+    const held = Buffer.from(s.token);
+    return held.length === given.length && crypto.timingSafeEqual(held, given);
+  });
 }
 function body(req) {
   return new Promise(r => {
@@ -168,7 +175,10 @@ const server = http.createServer(async (req, res) => {
     if (p === '/login' && req.method === 'POST') {
       const b = await body(req);
       if (ADMIN_KEY && String(b.key || '').replace(/\s+/g, '') === ADMIN_KEY) {
-        res.writeHead(200, { 'set-cookie': 'ak=' + encodeURIComponent(ADMIN_KEY) + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000; Secure', 'content-type': 'application/json' });
+        const session = { token: token(), created: Date.now() };
+        db.sessions = (db.sessions || []).filter(s => s.created > Date.now() - 30 * 864e5);
+        db.sessions.push(session); save();
+        res.writeHead(200, { 'set-cookie': 'ak=' + encodeURIComponent(session.token) + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000; Secure', 'content-type': 'application/json' });
         return res.end('{"ok":true}');
       }
       return send(res, 401, { error: 'wrong key' });
