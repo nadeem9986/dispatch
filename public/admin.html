@@ -45,7 +45,7 @@ function born(x){return x.createdAt||(x.date?Date.parse(x.date+'T00:00:00+05:30'
 function ts(ms){return new Date(ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false})}
 function sd(iso){var p=iso.split('-');return new Date(Date.UTC(+p[0],+p[1]-1,+p[2])).toLocaleDateString('en-IN',{timeZone:'UTC',day:'numeric',month:'short'})}
 function times(x){var s=x.createdAt?'Added '+ts(x.createdAt):(x.date?'Added '+sd(x.date):'');if(x.at){var lb=x.status=='delivered'?'Delivered':x.status=='unreachable'?'No answer':'Back to to-do';s+=(s?' | ':'')+lb+' '+ts(x.at)}return s}
-function recent(x){if(!S.cutoff)return true;return (x.status=='pending'&&x.driverId)||Math.max(born(x),x.at||0)>=S.cutoff}
+function recent(x){if(!S.cutoff)return true;return x.status=='pending'||Math.max(born(x),x.at||0)>=S.cutoff}
 function cn(a,st){return a.filter(function(x){return x.status==st}).length}
 function ic(x){return (x.photoId||x.audioId)?'<div style="margin-top:4px">'+(x.photoId?'<span class=ic>photo</span>':'')+(x.audioId?'<span class=ic>voice</span>':'')+'</div>':''}
 function render(){var s=S;
