@@ -152,7 +152,9 @@ function authed(req) {
 function body(req) {
   return new Promise(r => {
     let s = ''; req.on('data', c => { s += c; if (s.length > 1e5) req.destroy(); });
-    req.on('end', () => { try { r(JSON.parse(s || '{}')); } catch (e) { r({}); } });
+    // A body of "null" parses to null, and every caller reads a property off it: that
+    // answered 500 with a TypeError instead of the 400/401 the request deserved.
+    req.on('end', () => { try { r(JSON.parse(s || '{}') || {}); } catch (e) { r({}); } });
   });
 }
 function send(res, code, obj, type) {
