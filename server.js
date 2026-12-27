@@ -272,11 +272,19 @@ const server = http.createServer(async (req, res) => {
         db.drivers.push({ id: id(), name }); save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/driver/delete' && req.method === 'POST') {
+        const gone = db.drivers.find(d => d.id === b.id); // before the list is filtered
         db.drivers = db.drivers.filter(d => d.id !== b.id);
         db.links = db.links.filter(l => l.driverId !== b.id);
         // Every stop goes back to unassigned, delivered ones included: a stop still
         // pointing at a driver who is gone is drawn under nobody and looks lost.
-        db.deliveries.forEach(d => { if (d.driverId === b.id) { d.driverId = null; delete d.seq; } });
+        // Who had it is kept on the stop, so removing a driver does not erase who
+        // delivered what.
+        db.deliveries.forEach(d => {
+          if (d.driverId !== b.id) return;
+          if (gone) d.lastDriver = gone.name;
+          d.driverId = null;
+          delete d.seq;
+        });
         save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/delivery' && req.method === 'POST') {
