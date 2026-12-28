@@ -32,6 +32,12 @@ Open http://localhost:3000/. Needs Node 18+. No packages to install.
 
 Use HTTPS in production (the admin cookie is `Secure`).
 
+## Tests
+```
+npm test
+```
+Two suites, no packages, no network: `test/auth.test.js` starts the server on a probe port and checks that the admin API refuses a request without the login, that a wrong key is 401, and that after `/logout` the cookie that worked a moment ago is refused; `test/driver-undo.test.js` drives a real assign-and-deliver round as a driver and checks that Undo puts the stop back to pending with a fresh timestamp. CI runs the same command on every push (`.github/workflows/test.yml`).
+
 ## Storage and free hosting
 - Without `DATABASE_URL` the data is one JSON file. On a host with an ephemeral disk (Render free) it is wiped on every sleep or redeploy.
 - With `DATABASE_URL` the app keeps one JSON state row in a Postgres table `kv`, using Neon's SQL-over-HTTP endpoint (no driver needed). Neon Free: $0, no card, 1 GB per project, compute scales to zero after 5 minutes idle and wakes on the next query, and projects are not paused or deleted for inactivity (https://neon.com/faqs/does-neon-pause-inactive-projects, https://neon.com/faqs/free-plan-limits-and-quotas). Limits: 100 compute-hours per month per project, after which compute suspends until the next month.
