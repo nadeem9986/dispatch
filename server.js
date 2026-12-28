@@ -297,7 +297,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/delivery/delete' && req.method === 'POST') {
         const old = db.deliveries.find(d => d.id === b.id);
-        if (old) { db.trash = db.trash || []; db.trash.push({ ...old, deletedAt: Date.now() }); }
+        // Saying ok for a stop that is not there let a second tab, or a second press,
+        // believe it had deleted something. Nothing is written and the answer says so.
+        if (!old) return send(res, 404, { error: 'not found' });
+        db.trash = db.trash || []; db.trash.push({ ...old, deletedAt: Date.now() });
         db.deliveries = db.deliveries.filter(d => d.id !== b.id); save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/delivery/restore' && req.method === 'POST') {
