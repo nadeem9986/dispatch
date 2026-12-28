@@ -65,3 +65,28 @@ test('a deleted delivery comes back with its status, driver and stop number', as
     try { fs.unlinkSync(DATA); } catch { /* nothing to clean */ }
   }
 });
+
+test('deleting a stop that is not there says so, and the trash never holds it twice', async () => {
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(PORT), ADMIN_KEY: KEY, DATA_FILE: DATA },
+    stdio: 'ignore',
+  });
+  try {
+    await waitForServer();
+    const base = `http://127.0.0.1:${PORT}`;
+    const login = await fetch(base + '/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: KEY }) });
+    const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+    const post = (p, body) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body || {}) });
+    const state = () => fetch(base + '/api/state', { headers: { cookie } }).then((r) => r.json());
+
+    await post('/api/delivery', { address: '4 Church Street', customer: 'Bela' });
+    const stop = (await state()).deliveries[0];
+    assert.strictEqual((await post('/api/delivery/delete', { id: stop.id })).status, 200);
+    // A second press, or the same stop deleted from another tab, used to answer ok.
+    assert.strictEqual((await post('/api/delivery/delete', { id: stop.id })).status, 404);
+    assert.strictEqual((await state()).trash.length, 1, 'one copy in recently deleted, not two');
+  } finally {
+    child.kill();
+    try { fs.unlinkSync(DATA); } catch { /* nothing to clean */ }
+  }
+});
