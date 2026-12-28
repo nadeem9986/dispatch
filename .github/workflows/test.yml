@@ -1,0 +1,15 @@
+name: test
+# The suite boots the real server on a probe port and drives the driver API, so it runs
+# here on every push instead of only when someone remembers to type npm test.
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
