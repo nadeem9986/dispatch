@@ -304,7 +304,14 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/delivery' && req.method === 'POST') {
         const address = clip(b.address, 200), customer = clip(b.customer, 80);
         if (!address || !customer) return send(res, 400, { error: 'address and customer needed' });
-        db.deliveries.push({ id: id(), date: t, createdAt: Date.now(), address, customer, phone: clip(b.phone, 20), notes: clip(b.notes, 300), driverId: null, status: 'pending', photoId: MID.test(b.photoId || '') ? b.photoId : undefined, audioId: MID.test(b.audioId || '') ? b.audioId : undefined });
+        // A stop may carry a photo or a voice note that was uploaded first. An id that was
+        // never uploaded used to be stored as it came, so the driver's page showed a broken
+        // photo and the sweep could never free that id: a stop named it forever.
+        const photoId = MID.test(b.photoId || '') ? b.photoId : undefined;
+        const audioId = MID.test(b.audioId || '') ? b.audioId : undefined;
+        if (photoId && !(await mediaGet(photoId))) return send(res, 400, { error: 'that photo was not uploaded' });
+        if (audioId && !(await mediaGet(audioId))) return send(res, 400, { error: 'that voice note was not uploaded' });
+        db.deliveries.push({ id: id(), date: t, createdAt: Date.now(), address, customer, phone: clip(b.phone, 20), notes: clip(b.notes, 300), driverId: null, status: 'pending', photoId, audioId });
         save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/delivery/delete' && req.method === 'POST') {
