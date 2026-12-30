@@ -274,6 +274,12 @@ const server = http.createServer(async (req, res) => {
       const b = req.method === 'POST' ? await body(req) : {};
       if (p === '/api/driver' && req.method === 'POST') {
         const name = clip(b.name, 40); if (!name) return send(res, 400, { error: 'name' });
+        // Two drivers with one name cannot be told apart: the list shows two identical
+        // rows, the dropdown two identical options, and a stop handed to "Ravi" could be
+        // the other one. The name is compared the way a person reads it, without case.
+        if (db.drivers.some(d => d.name.toLowerCase() === name.toLowerCase())) {
+          return send(res, 409, { error: 'There is already a driver called ' + name + '.' });
+        }
         db.drivers.push({ id: id(), name }); save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/driver/delete' && req.method === 'POST') {
