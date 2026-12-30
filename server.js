@@ -278,6 +278,9 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/driver/delete' && req.method === 'POST') {
         const gone = db.drivers.find(d => d.id === b.id); // before the list is filtered
+        // A second tab, or a second press, gets told nothing was removed. Saying ok here
+        // read as "the driver is gone" when the id never named one.
+        if (!gone) return send(res, 404, { error: 'not found' });
         db.drivers = db.drivers.filter(d => d.id !== b.id);
         db.links = db.links.filter(l => l.driverId !== b.id);
         // Every stop goes back to unassigned, delivered ones included: a stop still
@@ -334,10 +337,14 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/unassign' && req.method === 'POST') {
         const d = db.deliveries.find(x => x.id === b.id);
-        if (d) { d.driverId = null; delete d.seq; save(); } // status is kept: a delivered one stays delivered
+        if (!d) return send(res, 404, { error: 'not found' });
+        d.driverId = null; delete d.seq; save(); // status is kept: a delivered one stays delivered
         return send(res, 200, { ok: true });
       }
       if (p === '/api/newlink' && req.method === 'POST') { // revoke old link, make a fresh one
+        // A link names a driver. For an id that names none, the token opened to "expired"
+        // the moment it was handed over, so nothing is made.
+        if (!db.drivers.some(d => d.id === b.driverId)) return send(res, 404, { error: 'not found' });
         db.links = db.links.filter(l => l.driverId !== b.driverId);
         const l = { token: token(), driverId: b.driverId, date: t }; db.links.push(l); save();
         return send(res, 200, { token: l.token });
