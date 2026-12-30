@@ -30,7 +30,7 @@ input,textarea,select{display:block}input[hidden]{display:none}.row{display:flex
 var sel=[],op={},S={drivers:[],deliveries:[],trash:[],cutoff:0,olderCount:0},$=function(i){return document.getElementById(i)};
 var OLD=[],oldLoaded=false,showOldU=false,showOldD={};
 function e(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function api(p,b){return fetch('/api/'+p,{method:b?'POST':'GET',body:b?JSON.stringify(b):undefined}).then(function(r){if(r.status===401)location.reload();if(!r.ok)throw new Error('http '+r.status);return r.json()})}
+function api(p,b){return fetch('/api/'+p,{method:b?'POST':'GET',body:b?JSON.stringify(b):undefined}).then(function(r){if(r.status===401)location.reload();return r.json().catch(function(){return{}}).then(function(j){if(!r.ok){if(j&&j.error)alert(j.error);throw new Error('http '+r.status)}return j})})}
 function so(){fetch('/logout',{method:'POST'}).then(function(){location.href='/'},function(){alert('Could not sign out. Check your connection and try again.')})}
 var ver=0,pend=0;
 function net(b){$('net').style.display=b?'block':'none';if(b)$('net').innerHTML='No connection to the server. What you see may be out of date. Retrying every 30 seconds. <a class=dx style="display:inline;color:#7f1d1d" onclick="load()">Retry now</a>'}
