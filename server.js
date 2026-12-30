@@ -114,8 +114,11 @@ const clip = (s, n) => String(s || '').trim().slice(0, n);
 const TRIES = new Map(); // caller -> { count, first }
 const TRY_LIMIT = 10, TRY_WINDOW = 15 * 60 * 1000;
 function callerOf(req) {
-  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return fwd || (req.socket && req.socket.remoteAddress) || 'unknown';
+  // The last entry is the address the proxy in front of the app saw. The first one is
+  // whatever the caller wrote in the header, so reading it let a guesser send a new
+  // value per try and never run out of attempts.
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  return fwd.length ? fwd[fwd.length - 1] : ((req.socket && req.socket.remoteAddress) || 'unknown');
 }
 function tooManyTries(caller) {
   const now = Date.now();
