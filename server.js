@@ -337,16 +337,22 @@ const server = http.createServer(async (req, res) => {
         if (!drv || !Array.isArray(b.ids)) return send(res, 400, { error: 'bad' });
         let next = 1; // stop numbers continue from the highest this driver already has, so batches never collide
         db.deliveries.forEach(d => { if (d.driverId === drv.id && d.seq >= next) next = d.seq + 1; });
+        const assigned = [], missing = [];
         b.ids.forEach(x => {
-          const d = db.deliveries.find(y => y.id === x); if (!d) return;
+          // A stale tab can send a stop that has been deleted since it was drawn. It is
+          // counted here instead of dropped in silence: the admin was told the batch went
+          // through and had no way to see that one of the stops was never assigned.
+          const d = db.deliveries.find(y => y.id === x);
+          if (!d) { missing.push(x); return; }
           const keep = d.driverId === drv.id && d.seq; // already this driver's stop: leave its number alone
           d.driverId = drv.id;
           if (!keep) d.seq = next++;
           if (d.status !== 'pending' && b.reset) d.status = 'pending';
+          assigned.push(x);
         });
         let l = db.links.find(x => x.driverId === drv.id);
         if (!l) { l = { token: token(), driverId: drv.id, date: t }; db.links.push(l); }
-        save(); return send(res, 200, { token: l.token });
+        save(); return send(res, 200, { token: l.token, assigned: assigned.length, missing });
       }
       if (p === '/api/unassign' && req.method === 'POST') {
         const d = db.deliveries.find(x => x.id === b.id);
